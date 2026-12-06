@@ -1,0 +1,65 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Http\Requests\StoreCitizenViewRequest;
+use App\Models\CampaignSetting;
+use App\Models\CitizenView;
+use App\Models\Sector;
+use App\Models\Village;
+use App\Models\Ward;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\View\View;
+
+class CitizenViewSubmissionController extends Controller
+{
+    
+    public function create(): View
+    {
+        $settings = CampaignSetting::current();
+        $wards = Ward::orderBy('sort_order')->orderBy('name')->get();
+        $villagesByWard = Village::query()
+    ->orderBy('sort_order')
+    ->orderBy('name')
+    ->get(['id', 'ward_id', 'name'])
+    ->groupBy('ward_id')
+    ->mapWithKeys(fn ($items, $wardId) => [(string) $wardId => $items->values()]);
+        $sectors = Sector::orderBy('sort_order')->get();
+
+        return view('public.share-views', compact('settings', 'wards', 'villagesByWard', 'sectors'));
+    }
+
+    public function store(StoreCitizenViewRequest $request): RedirectResponse
+    {
+        // Silent acceptance if honeypot is triggered
+        if ($request->filled('website_hp')) {
+            return redirect()
+                ->route('share-views.create')
+                ->with('status', app()->getLocale() === 'sw'
+                    ? 'Asante! Maoni yako yamepokelewa.'
+                    : 'Thank you! Your view has been recorded.');
+        }
+
+        $validated = $request->validated();
+
+        CitizenView::create([
+            'ward_id' => $validated['ward_id'],
+            'village_id' => $validated['village_id'] ?? null,
+            'custom_village_name' => $validated['custom_village_name'] ?? null,
+            'sector_id' => $validated['sector_id'] ?? null,
+            'raw_custom_topic' => empty($validated['sector_id']) ? ($validated['raw_custom_topic'] ?? null) : null,
+            'sentiment' => $validated['sentiment'] ?? 'suggestion',
+            'message' => $validated['message'],
+            'citizen_name' => $validated['citizen_name'] ?? null,
+            'phone' => $validated['phone'] ?? null,
+            'consent_given' => true,
+            'status' => 'new',
+        ]);
+
+        return redirect()
+            ->route('share-views.create')
+            ->with('status', app()->getLocale() === 'sw'
+                ? 'Asante! Maoni yako yamepokelewa na yatafanyiwa kazi.'
+                : 'Thank you! Your feedback has been submitted to our campaign team.');
+    }
+}

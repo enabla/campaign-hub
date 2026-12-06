@@ -1,0 +1,18 @@
+[
+    {
+        "code": 1,
+        "name": "Mombasa",
+        "constituencies": [
+            {
+                "name": "Changamwe",
+                "wards": [
+                    "Port Reitz",
+                    "Kipevu",
+                    "Airport",
+                    "Changamwe",
+                    "Chaani"
+                ]
+            }
+        ]
+    }
+]

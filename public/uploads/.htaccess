@@ -1,0 +1,8 @@
+# Uploaded files must never run as code or script.
+<FilesMatch "\.(php|phtml|phar|php[0-9]|pl|py|cgi|sh|html?|svgz?|js)$">
+    Require all denied
+</FilesMatch>
+Options -Indexes -ExecCGI
+<IfModule mod_headers.c>
+    Header set X-Content-Type-Options "nosniff"
+</IfModule>

@@ -13,22 +13,34 @@ class PhaseOneSeeder extends Seeder
 {
     public function run(): void
     {
-        CampaignSetting::current()->update([
+        // Demo data only: it must never run against a real campaign.
+        if (app()->isProduction()) {
+            $this->command?->error('PhaseOneSeeder is demo data and refuses to run in production.');
+
+            return;
+        }
+
+        // Fill only settings that are still empty, so real settings are never overwritten.
+        $setting = CampaignSetting::current();
+        $defaults = [
             'candidate_name' => 'Hon. Candidate Name',
             'seat_title_en' => 'Member of Parliament',
             'seat_title_sw' => 'Mbunge',
             'candidate_mode' => 'incumbent',
             'slogan_en' => 'Service, Accountability, Progress',
             'slogan_sw' => 'Huduma, Uwajibikaji, Maendeleo',
-        ]);
+        ];
+        $setting->update(array_filter($defaults, fn ($value, $key) => blank($setting->{$key}), ARRAY_FILTER_USE_BOTH));
 
+        // A random password, never printed. Use "Forgot password" to sign in.
         User::firstOrCreate(
             ['email' => 'leader@campaign.co.ke'],
             [
                 'name' => 'Campaign Leader',
                 'phone' => '254700000001',
-                'password' => Hash::make('ChangeMe123!'),
-                'role' => 'leader',
+                'password' => Hash::make(\Illuminate\Support\Str::random(32)),
+                'role' => 'chief_campaigner',
+                'team_role' => 'aspirant',
                 'is_active' => true,
             ]
         );

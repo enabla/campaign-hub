@@ -24,6 +24,7 @@ class TallyFormController extends Controller
         $record = VoteTallyResource::getEloquentQuery()->whereKey($tally)->first();
         abort_if($record === null || blank($record->form_photo_path), 404);
 
+        /** @var \Illuminate\Filesystem\FilesystemAdapter $disk */
         $disk = Storage::disk(config('filament.default_filesystem_disk', 'local'));
         abort_unless($disk->exists($record->form_photo_path), 404);
 

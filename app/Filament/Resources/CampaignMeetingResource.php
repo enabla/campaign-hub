@@ -88,7 +88,9 @@ class CampaignMeetingResource extends Resource
                         ->searchable(),
                     Select::make('interest_group_id')
                         ->label('Interest Group')
-                        ->options(fn (Get $get) => InterestGroup::where('ward_id', $get('ward_id'))
+                        ->options(fn (Get $get) => InterestGroup::query()
+                            // Groups of the selected ward plus campaign-wide groups (no ward).
+                            ->where(fn ($q) => $q->where('ward_id', $get('ward_id'))->orWhereNull('ward_id'))
                             ->orderBy('name')
                             ->pluck('name', 'id'))
                         ->searchable(),
@@ -120,7 +122,7 @@ class CampaignMeetingResource extends Resource
                     Repeater::make('actionItems')
                         ->relationship()
                         ->schema([
-                            TextInput::make('task_title')->columnSpan(2),
+                            TextInput::make('task_title')->required()->maxLength(255)->columnSpan(2),
                             Select::make('priority')
                                 ->options([
                                     'high' => 'High',

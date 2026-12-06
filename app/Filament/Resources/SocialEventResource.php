@@ -290,7 +290,7 @@ class SocialEventResource extends Resource
     public static function getNavigationBadge(): ?string
     {
         $user = self::activeUser();
-        if (! $user || ! \Illuminate\Support\Facades\Schema::hasTable('social_events')) {
+        if (! $user || ! static::canAccess() || ! \Illuminate\Support\Facades\Schema::hasTable('social_events')) {
             return null;
         }
 

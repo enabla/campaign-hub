@@ -15,8 +15,14 @@ class StoreCitizenViewRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'website_hp' => ['nullable', 'max:0'], // Honeypot field must remain empty
-            'ward_id' => ['required', 'integer', Rule::exists('wards', 'id')],
+            'website_hp' => ['nullable', 'string', 'max:255'], // Honeypot: a filled value is silently discarded by the controller
+            'ward_id' => [
+                'required',
+                'integer',
+                Rule::exists('wards', 'id')->where(function ($query): void {
+                    $query->whereIn('id', \App\Support\PublicWardScope::query()->select('id'));
+                }),
+            ],
             'village_id' => [
                 'nullable',
                 'integer',

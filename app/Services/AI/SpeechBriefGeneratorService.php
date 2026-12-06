@@ -36,6 +36,7 @@ class SpeechBriefGeneratorService
         // STRICT PII STRIPPING: Only select non-PII columns (never citizen_name, phone, leader_phone)
         $views = CitizenView::query()
             ->select(['sector_id', 'raw_custom_topic', 'ai_suggested_cluster', 'sentiment', 'message'])
+            ->whereIn('status', ['new', 'reviewed', 'actioned'])
             ->when($ward, fn ($q) => $q->where('ward_id', $ward->id))
             ->when($village, fn ($q) => $q->where('village_id', $village->id))
             ->when($sector, fn ($q) => $q->where('sector_id', $sector->id))
@@ -75,8 +76,9 @@ class SpeechBriefGeneratorService
 
         $groupNeedsText = InterestGroup::query()
             ->select(['group_type', 'name', 'core_needs'])
-            ->when($ward, fn ($q) => $q->where('ward_id', $ward->id))
-            ->when($village, fn ($q) => $q->where('village_id', $village->id))
+            // Campaign-wide groups (no ward / village) apply everywhere.
+            ->when($ward, fn ($q) => $q->where(fn ($w) => $w->where('ward_id', $ward->id)->orWhereNull('ward_id')))
+            ->when($village, fn ($q) => $q->where(fn ($w) => $w->where('village_id', $village->id)->orWhereNull('village_id')))
             ->whereNotNull('core_needs')
             ->limit(8)
             ->get()
@@ -129,7 +131,8 @@ PROMPT;
             'target_group' => $targetGroup,
             'language' => $language,
             'top_issues_json' => $issuesList,
-            'generated_speech' => $generated,
+            // A Kiswahili-only brief is kept only in the Kiswahili field (the English column cannot be NULL).
+            'generated_speech' => $language === 'sw' ? '' : $generated,
             'generated_speech_sw' => $language === 'sw' ? $generated : null,
             'created_by' => $author->id,
         ]);

@@ -26,7 +26,14 @@ public function chiefCampaigner(): BelongsTo
     {
         static::saving(function (Village $village) {
             if (blank($village->slug)) {
-                $village->slug = Str::slug($village->name);
+                // Unique inside the ward: a repeated name gets a number.
+                $base = Str::slug((string) $village->name) ?: 'village';
+                $slug = $base;
+                $i = 2;
+                while (static::query()->where('ward_id', $village->ward_id)->where('slug', $slug)->exists()) {
+                    $slug = $base.'-'.$i++;
+                }
+                $village->slug = $slug;
             }
         });
     }
@@ -34,5 +41,11 @@ public function chiefCampaigner(): BelongsTo
     public function ward(): BelongsTo
     {
         return $this->belongsTo(Ward::class);
+    }
+
+    /** An empty "Sort Order" box saves as 0 instead of failing. */
+    public function setSortOrderAttribute($value): void
+    {
+        $this->attributes['sort_order'] = (is_numeric($value) ? (int) $value : 0);
     }
 }

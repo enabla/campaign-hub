@@ -17,6 +17,7 @@ class InterestGroup extends Model
         'category',
         'group_type',
         'description',
+        'core_needs',
         'is_active',
         'sort_order',
         'county_id',

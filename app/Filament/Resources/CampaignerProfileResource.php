@@ -143,7 +143,11 @@ class CampaignerProfileResource extends Resource
 
                     Select::make('user_id')
                         ->label('Existing User Account')
-                        ->options(fn () => User::query()->orderBy('name')->pluck('name', 'id')->all())
+                        ->options(fn (?CampaignerProfile $record) => User::query()
+                            ->when($record === null, fn ($q) => $q->whereNotIn('id', CampaignerProfile::query()->pluck('user_id')->all()))
+                            ->orderBy('name')
+                            ->pluck('name', 'id')
+                            ->all())
                         ->searchable()
                         ->preload()
                         ->visible(fn (Get $get, ?CampaignerProfile $record): bool => $record !== null || ! (bool) $get('create_new_user'))

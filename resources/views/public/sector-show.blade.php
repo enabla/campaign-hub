@@ -22,7 +22,7 @@
         </p>
 
         <div class="prose mt-6 max-w-none text-stone-800">
-            {!! $sector->trans('body') !!}
+            {!! \App\Support\SafeHtml::clean($sector->trans('body')) !!}
         </div>
     </article>
 @endsection

@@ -82,24 +82,60 @@ class SocialEvent extends Model
                 $event->reported_by = Auth::id();
             }
 
-            if ($event->is_resolved && ! $event->resolved_at) {
-                $event->resolved_at = Carbon::now();
+        });
+
+        // Resolution time and person follow the "resolved" switch in both directions.
+        static::saving(function (SocialEvent $event): void {
+            if ($event->is_resolved) {
+                $event->resolved_at ??= Carbon::now();
                 $event->resolved_by ??= Auth::id();
+            } else {
+                $event->resolved_at = null;
+                $event->resolved_by = null;
             }
         });
 
         static::created(function (SocialEvent $event): void {
-            if (! $event->is_resolved && in_array($event->urgency, ['critical', 'high'], true)) {
-                $executives = User::query()
-                    ->where('is_active', true)
-                    ->whereIn('role', ['leader', 'pa'])
-                    ->get();
-
-                if ($executives->isNotEmpty()) {
-                    Notification::send($executives, new UrgentSocialEventNotification($event));
-                }
+            if (! $event->is_resolved
+                && (in_array($event->urgency, ['critical', 'high'], true) || $event->is_vip_or_high_impact)) {
+                static::alertHq($event);
             }
         });
+
+        // Alert again only when urgency rises into high/critical, or the VIP flag is switched on.
+        static::updated(function (SocialEvent $event): void {
+            if ($event->is_resolved) {
+                return;
+            }
+
+            $rank = ['low' => 0, 'moderate' => 1, 'medium' => 1, 'high' => 2, 'critical' => 3];
+            $urgencyRose = $event->wasChanged('urgency')
+                && ($rank[$event->urgency] ?? 0) >= 2
+                && ($rank[$event->urgency] ?? 0) > ($rank[$event->getOriginal('urgency')] ?? 0);
+            $becameVip = $event->wasChanged('is_vip_or_high_impact') && $event->is_vip_or_high_impact;
+
+            if ($urgencyRose || $becameVip) {
+                static::alertHq($event);
+            }
+        });
+    }
+
+    protected static function alertHq(SocialEvent $event): void
+    {
+        // Anyone at HQ level, whichever column holds their role.
+        $executives = User::query()
+            ->where('is_active', true)
+            ->where(function (Builder $q): void {
+                $q->whereIn('role', ['chief_campaigner', 'pa', 'leader']);
+                if (\Illuminate\Support\Facades\Schema::hasColumn('users', 'team_role')) {
+                    $q->orWhereIn('team_role', ['aspirant', 'chief_campaigner', 'personal_assistant']);
+                }
+            })
+            ->get();
+
+        if ($executives->isNotEmpty()) {
+            Notification::send($executives, new UrgentSocialEventNotification($event));
+        }
     }
 
     

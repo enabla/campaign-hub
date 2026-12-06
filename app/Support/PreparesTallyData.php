@@ -32,6 +32,20 @@ trait PreparesTallyData
             }
         }
 
+        // The IEBC station code recorded by HQ always wins over what the browser sent.
+        // Only HQ can change it here; when HQ has not set one, the agent's entry is kept.
+        $isHqUser = $userModel && ! CampaignRoleScope::isElectionAgent($userModel)
+            && (CampaignRoleScope::isHqOrAdmin($userModel) || \App\Support\VoteAccess::canManage($userModel));
+        if (! $isHqUser && Schema::hasColumn($table, 'polling_station_code')) {
+            $official = StationCodes::official(
+                $data['ward_id'] ?? $existing?->ward_id,
+                $data['polling_station_name'] ?? $existing?->polling_station_name
+            );
+            if ($official !== null) {
+                $data['polling_station_code'] = $official;
+            }
+        }
+
         // Verification and authorship are only changed by their own controlled actions.
         unset($data['is_verified'], $data['verified_by'], $data['verified_at']);
         if ($existing) {

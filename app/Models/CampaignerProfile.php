@@ -75,4 +75,57 @@ class CampaignerProfile extends Model
     {
         return $this->belongsToMany(InterestGroup::class, 'campaigner_interest_group');
     }
+
+    protected static function booted(): void
+    {
+        // The contact-viewing permission lives on the profile; the user's copy follows it.
+        static::saved(function (CampaignerProfile $profile): void {
+            if ($profile->wasRecentlyCreated && ! $profile->can_view_submitter_contacts) {
+                return; // a new profile without the permission must not reset a user's existing access
+            }
+
+            if ($profile->wasRecentlyCreated
+                || $profile->wasChanged(['can_view_submitter_contacts', 'is_active', 'user_id'])) {
+                static::syncContactPermission($profile->user_id);
+            }
+        });
+
+        // Switching "chief ward campaigner" on or off updates the ward's named chief too.
+        static::saved(function (CampaignerProfile $profile): void {
+            if (! $profile->ward_id || $profile->territory_level !== 'ward'
+                || ! ($profile->wasRecentlyCreated || $profile->wasChanged('is_chief_ward_campaigner'))) {
+                return;
+            }
+
+            if ($profile->is_chief_ward_campaigner) {
+                \Illuminate\Support\Facades\DB::table('wards')->where('id', $profile->ward_id)->update(['chief_campaigner_id' => $profile->id]);
+                static::query()
+                    ->where('ward_id', $profile->ward_id)->where('territory_level', 'ward')->where('id', '!=', $profile->id)
+                    ->update(['is_chief_ward_campaigner' => false]);
+            } else {
+                \Illuminate\Support\Facades\DB::table('wards')
+                    ->where('id', $profile->ward_id)->where('chief_campaigner_id', $profile->id)
+                    ->update(['chief_campaigner_id' => null]);
+            }
+        });
+
+        static::deleted(function (CampaignerProfile $profile): void {
+            static::syncContactPermission($profile->user_id);
+        });
+    }
+
+    protected static function syncContactPermission($userId): void
+    {
+        if (! $userId || ! \Illuminate\Support\Facades\Schema::hasColumn('users', 'can_view_issue_contacts')) {
+            return;
+        }
+
+        $grants = static::query()
+            ->where('user_id', $userId)
+            ->where('is_active', true)
+            ->where('can_view_submitter_contacts', true)
+            ->exists();
+
+        User::query()->whereKey($userId)->update(['can_view_issue_contacts' => $grants]);
+    }
 }

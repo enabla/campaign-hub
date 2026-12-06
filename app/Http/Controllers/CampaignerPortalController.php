@@ -5,11 +5,12 @@ namespace App\Http\Controllers;
 use App\Models\CampaignerProfile;
 use App\Models\CampaignerWardVillage;
 use App\Models\CampaignSetting;
+use App\Models\CitizenView;
 use App\Models\InterestGroup;
+use App\Support\CampaignRoleScope;
 use App\Support\CampaignTeamAccess;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\View\View;
 
@@ -35,73 +36,26 @@ class CampaignerPortalController extends Controller
                 ->get();
         }
 
+        // Issues come from the citizen_views table, limited to the user's own area.
         $issues = collect();
-        if (Schema::hasTable('citizen_view_submissions')) {
-            $query = DB::table('citizen_view_submissions')
-                ->when($request->filled('triage'), fn ($q) => $q->where('triage_flag', $request->string('triage')))
-                ->orderByDesc('id');
+        if (Schema::hasTable('citizen_views')) {
+            $query = CitizenView::query()->orderByDesc('id');
 
-            if (! CampaignTeamAccess::isAspirant($user) && ! CampaignTeamAccess::isChiefCampaigner($user)) {
-                if (! $profile) {
-                    $query->whereRaw('1 = 0');
-                } elseif ($profile->territory_level === 'county' && filled($profile->county_id) && Schema::hasColumn('citizen_view_submissions', 'county_id')) {
-                    $query->where(function ($q) use ($profile, $user): void {
-                        $q->where('county_id', (int) $profile->county_id);
-                        if (Schema::hasColumn('citizen_view_submissions', 'submitted_by_user_id')) {
-                            $q->orWhere('submitted_by_user_id', $user->getKey());
-                        }
-                    });
-                } elseif ($profile->territory_level === 'constituency' && filled($profile->constituency_id) && Schema::hasColumn('citizen_view_submissions', 'constituency_id')) {
-                    $query->where(function ($q) use ($profile, $user): void {
-                        $q->where('constituency_id', (int) $profile->constituency_id);
-                        if (Schema::hasColumn('citizen_view_submissions', 'submitted_by_user_id')) {
-                            $q->orWhere('submitted_by_user_id', $user->getKey());
-                        }
-                    });
-                } elseif ($profile->territory_level === 'ward' && filled($profile->ward_id) && Schema::hasColumn('citizen_view_submissions', 'ward_id')) {
-                    $query->where(function ($q) use ($profile, $user): void {
-                        $q->where('ward_id', (int) $profile->ward_id);
-                        if (Schema::hasColumn('citizen_view_submissions', 'submitted_by_user_id')) {
-                            $q->orWhere('submitted_by_user_id', $user->getKey());
-                        }
-                    });
-                } elseif ($profile->territory_level === 'village' && filled($profile->village_id) && Schema::hasColumn('citizen_view_submissions', 'village_id')) {
-                    $query->where(function ($q) use ($profile, $user): void {
-                        $q->where('village_id', (int) $profile->village_id);
-                        if (Schema::hasColumn('citizen_view_submissions', 'submitted_by_user_id')) {
-                            $q->orWhere('submitted_by_user_id', $user->getKey());
-                        }
-                    });
-                } elseif ($profile->territory_level === 'polling_station') {
-                    $query->where(function ($q) use ($profile, $user): void {
-                        if (filled($profile->polling_station_name) && Schema::hasColumn('citizen_view_submissions', 'polling_station_name')) {
-                            $q->where('polling_station_name', $profile->polling_station_name);
-                        }
-                        if (filled($profile->ward_id) && Schema::hasColumn('citizen_view_submissions', 'ward_id')) {
-                            $q->orWhere('ward_id', (int) $profile->ward_id);
-                        }
-                        if (filled($profile->village_id) && Schema::hasColumn('citizen_view_submissions', 'village_id')) {
-                            $q->orWhere('village_id', (int) $profile->village_id);
-                        }
-                        if (Schema::hasColumn('citizen_view_submissions', 'submitted_by_user_id')) {
-                            $q->orWhere('submitted_by_user_id', $user->getKey());
-                        }
-                    });
-                }
+            if ($request->filled('triage') && Schema::hasColumn('citizen_views', 'triage_flag')) {
+                $query->where('triage_flag', (string) $request->input('triage'));
             }
 
-            $issues = $query->limit(100)->get()->map(function ($row) use ($canViewContacts) {
-                $item = (array) $row;
-                if (! $canViewContacts) {
-                    foreach (['phone', 'phone_number', 'contact', 'contact_phone', 'email', 'whatsapp'] as $contactKey) {
-                        if (array_key_exists($contactKey, $item) && filled($item[$contactKey])) {
-                            $item[$contactKey] = 'Hidden (Contact privilege required)';
-                        }
-                    }
-                }
+            $query = CampaignRoleScope::scopeFieldQueryToCampaigner($query, $user);
 
-                return (object) $item;
-            });
+            $issues = $query->limit(100)->get()->map(fn (CitizenView $row) => (object) [
+                'id' => $row->getKey(),
+                'subject' => $row->raw_custom_topic ?: 'Citizen view #' . $row->getKey(),
+                'message' => $row->message,
+                // Names and phone numbers are only sent to the page when the user may see them.
+                'citizen_name' => $canViewContacts ? $row->citizen_name : null,
+                'phone' => $canViewContacts ? $row->phone : null,
+                'triage_flag' => $row->triage_flag ?? null,
+            ]);
         }
 
         $interestGroups = class_exists(InterestGroup::class) && Schema::hasTable('interest_groups')
@@ -126,6 +80,7 @@ class CampaignerPortalController extends Controller
 
         $profile = CampaignTeamAccess::campaignerProfileFor($user);
         abort_unless($profile !== null && $profile->territory_level === 'ward' && filled($profile->ward_id), 403);
+        abort_unless((bool) ($profile->can_manage_ward_villages ?? false) || (bool) ($profile->is_chief_ward_campaigner ?? false), 403);
 
         $data = $request->validate([
             'village_name' => ['required', 'string', 'max:150'],
@@ -133,7 +88,8 @@ class CampaignerPortalController extends Controller
             'notes' => ['nullable', 'string', 'max:500'],
         ]);
 
-        CampaignerWardVillage::query()->updateOrCreate(
+        // An existing village is never overwritten: its creator and notes stay as they were.
+        $village = CampaignerWardVillage::query()->firstOrCreate(
             [
                 'ward_id' => (int) $profile->ward_id,
                 'village_name' => trim($data['village_name']),
@@ -145,31 +101,40 @@ class CampaignerPortalController extends Controller
             ]
         );
 
-        return back()->with('status', 'Village recorded for your ward.');
+        // Also register it as a real village, so the public form and admin screens can use it.
+        \App\Models\Village::query()->firstOrCreate(
+            ['ward_id' => (int) $profile->ward_id, 'name' => trim($data['village_name'])],
+            ['sort_order' => 0]
+        );
+
+        return back()->with('status', $village->wasRecentlyCreated
+            ? 'Village recorded for your ward.'
+            : 'That village is already recorded for your ward.');
     }
 
     public function updateTriage(Request $request, int $issueId): RedirectResponse
     {
         $user = $request->user();
-        abort_unless($user !== null && Schema::hasTable('citizen_view_submissions'), 403);
+        abort_unless($user !== null && Schema::hasTable('citizen_views') && Schema::hasColumn('citizen_views', 'triage_flag'), 403);
 
         $data = $request->validate([
             'triage_flag' => ['required', 'in:important,not_important,scam'],
         ]);
 
-        $update = [
-            'triage_flag' => $data['triage_flag'],
-        ];
-        if (Schema::hasColumn('citizen_view_submissions', 'flagged_by_user_id')) {
+        // Only issues inside the user's own area can be flagged.
+        $issue = CampaignRoleScope::scopeFieldQueryToCampaigner(CitizenView::query(), $user)
+            ->whereKey($issueId)
+            ->firstOrFail();
+
+        $update = ['triage_flag' => $data['triage_flag']];
+        if (Schema::hasColumn('citizen_views', 'flagged_by_user_id')) {
             $update['flagged_by_user_id'] = $user->getKey();
         }
-        if (Schema::hasColumn('citizen_view_submissions', 'flagged_at')) {
+        if (Schema::hasColumn('citizen_views', 'flagged_at')) {
             $update['flagged_at'] = now();
         }
 
-        DB::table('citizen_view_submissions')
-            ->where('id', $issueId)
-            ->update($update);
+        $issue->forceFill($update)->save();
 
         return back()->with('status', 'Issue flag updated without altering the original submission.');
     }

@@ -90,4 +90,46 @@ class Post extends Model
             ? asset('uploads/' . ltrim($this->featured_video, '/'))
             : null;
     }
+
+    /**
+     * Safe HTML for rich text blocks: scripts, event handlers and unknown tags are removed.
+     */
+    public static function safeHtml(?string $html): string
+    {
+        $config = (new \Symfony\Component\HtmlSanitizer\HtmlSanitizerConfig())->allowSafeElements();
+
+        return (new \Symfony\Component\HtmlSanitizer\HtmlSanitizer($config))->sanitize((string) $html);
+    }
+
+    /**
+     * Turns a YouTube or Vimeo link into an embeddable URL; any other host returns null.
+     */
+    public static function embedUrl(?string $url): ?string
+    {
+        $url = trim((string) $url);
+        if ($url === '') {
+            return null;
+        }
+
+        if (preg_match('~^https://(?:www\.)?(?:youtube\.com/watch\?(?:[^#]*&)?v=|youtu\.be/|youtube\.com/embed/)([A-Za-z0-9_-]{11})~', $url, $m)) {
+            return 'https://www.youtube-nocookie.com/embed/' . $m[1];
+        }
+
+        if (preg_match('~^https://(?:www\.)?vimeo\.com/(\d+)~', $url, $m)) {
+            return 'https://player.vimeo.com/video/' . $m[1];
+        }
+
+        return null;
+    }
+
+    protected static function booted(): void
+    {
+        static::saving(function (Post $post): void {
+            // Record who approved the Kiswahili text, on the server.
+            if ($post->sw_status === 'approved' && $post->isDirty('sw_status')) {
+                $post->sw_reviewed_by = \Illuminate\Support\Facades\Auth::id();
+                $post->sw_reviewed_at = now();
+            }
+        });
+    }
 }

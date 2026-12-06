@@ -39,7 +39,18 @@ class VillagesRelationManager extends RelationManager
             ])
             ->recordActions([
                 EditAction::make(),
-                DeleteAction::make(),
+                DeleteAction::make()
+                    ->before(function (DeleteAction $action, $record): void {
+                        $deps = \App\Support\DeletionGuard::dependents('village_id', (int) $record->getKey(), \App\Support\DeletionGuard::VILLAGE_TABLES);
+                        if ($deps !== []) {
+                            \Filament\Notifications\Notification::make()
+                                ->danger()
+                                ->title('This village still has records')
+                                ->body('Remove or move these first: '.collect($deps)->map(fn ($n, $t) => "{$t} ({$n})")->implode(', '))
+                                ->send();
+                            $action->cancel();
+                        }
+                    }),
             ]);
     }
 }

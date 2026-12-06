@@ -203,12 +203,30 @@ class MeetingActionItemResource extends Resource
                     ->label('Complete')
                     ->icon(Heroicon::OutlinedCheck)
                     ->color('success')
-                    ->visible(fn (MeetingActionItem $record): bool => $record->status !== 'done')
-                    ->action(fn (MeetingActionItem $record) => $record->markDone()),
+                    ->visible(fn (MeetingActionItem $record): bool => $record->status !== 'done'
+                        && static::canMarkDone($record))
+                    ->action(function (MeetingActionItem $record): void {
+                        abort_unless(static::canMarkDone($record), 403);
+                        $record->markDone();
+                    }),
 
                 EditAction::make(),
             ])
             ->defaultSort('due_date', 'asc');
+    }
+
+    /**
+     * Only HQ or the person the task is assigned to may complete it.
+     */
+    protected static function canMarkDone(MeetingActionItem $record): bool
+    {
+        $user = \Filament\Facades\Filament::auth()->user();
+        if (! $user instanceof \App\Models\User) {
+            return false;
+        }
+
+        return \App\Support\CampaignRoleScope::isHqOrAdmin($user)
+            || (int) $record->assigned_to === (int) $user->getKey();
     }
 
     public static function getPages(): array

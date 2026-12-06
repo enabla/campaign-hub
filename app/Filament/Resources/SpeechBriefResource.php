@@ -325,7 +325,18 @@ class SpeechBriefResource extends Resource
                             }
                         }
 
-                        $brief = $generator->generate($data, $user);
+                        try {
+                            $brief = $generator->generate($data, $user);
+                        } catch (\Throwable $e) {
+                            report($e);
+                            Notification::make()
+                                ->title('The AI service could not write the brief right now')
+                                ->body('Please try again in a moment. If it keeps happening, ask your administrator to check the AI key and connection.')
+                                ->danger()
+                                ->send();
+
+                            return;
+                        }
 
                         Notification::make()
                             ->title('Speech brief generated')

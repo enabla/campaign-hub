@@ -17,6 +17,11 @@ class EditSocialEvent extends EditRecord
         ];
     }
 
+    protected function mutateFormDataBeforeSave(array $data): array
+    {
+        return \App\Support\LocksCampaignerArea::apply($data, \Illuminate\Support\Facades\Auth::user(), $this->record);
+    }
+
     protected function afterSave(): void
     {
         $this->dispatch('social-event-updated');

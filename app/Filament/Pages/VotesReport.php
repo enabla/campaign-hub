@@ -123,6 +123,12 @@ class VotesReport extends Page
 
         $query = VoteTally::query()
             ->when($relations !== [], fn ($q) => $q->with($relations))
+            // One level at a time: totals here use polling-station rows, like the dashboard widget.
+            // Constituency and county tallies are reconciled on the HQ breakdown screens.
+            ->when(
+                Schema::hasColumn('vote_tallies', 'tally_level'),
+                fn ($q) => $q->where(fn ($w) => $w->whereNull('tally_level')->orWhere('tally_level', 'polling_station'))
+            )
             ->latest('id');
 
         if ($hasWardIdCol) {
@@ -146,6 +152,17 @@ class VotesReport extends Page
         }
 
         return $query;
+    }
+
+    /**
+     * Same-named stations in different wards are different stations.
+     */
+    private function resolveStationKey(object $row): string
+    {
+        $code = trim((string) ($row->polling_station_code ?? ''));
+        $ward = (string) ($row->ward_id ?? '');
+
+        return $ward.'|'.($code !== '' ? 'code:'.mb_strtolower($code) : 'name:'.mb_strtolower($this->resolveStationName($row)));
     }
 
     private function resolveStationName(object $row): string
@@ -276,7 +293,7 @@ class VotesReport extends Page
         $sharePercent = $totalVotes > 0 ? round(($ourVotes / $totalVotes) * 100, 1) : 0;
 
         $stationsCount = $tallies
-            ->map(fn ($row) => $this->resolveStationName($row))
+            ->map(fn ($row) => $this->resolveStationKey($row))
             ->unique()
             ->count();
 
@@ -291,7 +308,7 @@ class VotesReport extends Page
 
         $totalSpoiltVotes = $flags['spoilt_votes']
             ? (int) $tallies
-                ->groupBy(fn ($row) => $this->resolveStationName($row))
+                ->groupBy(fn ($row) => $this->resolveStationKey($row))
                 ->sum(fn (Collection $rows) => (int) ($rows->max('spoilt_votes') ?? 0))
             : 0;
 
@@ -305,7 +322,7 @@ class VotesReport extends Page
         $standings = $grouped->map(function (Collection $rows, int|string $candidate) use ($totalVotes) {
             $candidateName = (string) $candidate;
             $votes = (int) $rows->sum(fn ($r) => $this->resolveVotesCount($r));
-            $stations = $rows->map(fn ($r) => $this->resolveStationName($r))->unique()->count();
+            $stations = $rows->map(fn ($r) => $this->resolveStationKey($r))->unique()->count();
             $party = $this->resolvePartyName($rows->first());
             $share = $totalVotes > 0 ? round(($votes / $totalVotes) * 100, 1) . '%' : '0%';
 
@@ -321,7 +338,7 @@ class VotesReport extends Page
         // Add each competitor listed inside other_aspirants to the standings.
         $competitorRows = [];
         foreach ($tallies as $row) {
-            $station = $this->resolveStationName($row);
+            $station = $this->resolveStationKey($row);
             foreach (VoteTally::normalizeOtherAspirantsInput($row->other_aspirants ?? null) as $other) {
                 $key = mb_strtolower(trim($other['aspirant_name'])) . '|' . mb_strtolower(trim($other['party']));
                 $competitorRows[$key] ??= [

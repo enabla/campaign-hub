@@ -162,6 +162,7 @@ class Dashboard extends BaseDashboard
         if (Schema::hasTable('campaigner_profiles') && $wardIds !== []) {
             $profiles = CampaignerProfile::query()
                 ->whereIn('ward_id', $wardIds)
+                ->when(Schema::hasColumn('campaigner_profiles', 'is_active'), fn ($q) => $q->where('is_active', true))
                 ->with(['user', 'ward'])
                 ->get();
 
@@ -322,7 +323,7 @@ class Dashboard extends BaseDashboard
         // Drill-down details for a clicked ward or village
         $detail = null;
         if ($this->inspectedVillageId) {
-            $vModel = Village::query()->with('ward')->find((int) $this->inspectedVillageId);
+            $vModel = Village::query()->with('ward')->whereIn('ward_id', $wardIds)->find((int) $this->inspectedVillageId);
             if ($vModel) {
                 $vViews = Schema::hasTable('citizen_views')
                     ? CitizenView::query()->where('village_id', $vModel->id)->latest()->take(15)->get()->map(fn (object $cv): array => [
@@ -347,7 +348,7 @@ class Dashboard extends BaseDashboard
                 ];
             }
         } elseif ($this->inspectedWardId) {
-            $wModel = Ward::query()->find((int) $this->inspectedWardId);
+            $wModel = Ward::query()->whereIn('id', $wardIds)->find((int) $this->inspectedWardId);
             if ($wModel) {
                 $wId = (int) $wModel->id;
                 $wViews = Schema::hasTable('citizen_views')
@@ -453,13 +454,64 @@ class Dashboard extends BaseDashboard
     public function inspectWard(int $wardId): void
     {
         $this->inspectedVillageId = null;
-        $this->inspectedWardId = $wardId;
+        $this->inspectedWardId = $this->canAccessWard($wardId) ? $wardId : null;
     }
 
     public function inspectVillage(int $villageId): void
     {
         $this->inspectedWardId = null;
-        $this->inspectedVillageId = $villageId;
+        $wardId = (int) Village::query()->whereKey($villageId)->value('ward_id');
+        $this->inspectedVillageId = ($wardId > 0 && $this->canAccessWard($wardId)) ? $villageId : null;
+    }
+
+    /**
+     * Is this ward inside the signed-in user's area? Used for every ID that arrives from the browser.
+     */
+    protected function canAccessWard(int $wardId): bool
+    {
+        $user = Filament::auth()->user();
+        $userModel = $user instanceof User ? $user : null;
+        if (! $userModel) {
+            return false;
+        }
+
+        $ward = Ward::query()->find($wardId);
+        if (! $ward) {
+            return false;
+        }
+
+        if (CampaignRoleScope::isHqOrAdmin($userModel) || CampaignRoleScope::isConstituencyChiefCampaigner($userModel)) {
+            $constituencyId = CampaignRoleScope::resolvedConstituencyId($userModel);
+
+            return ! $constituencyId
+                || ! Schema::hasColumn('wards', 'constituency_id')
+                || (int) $ward->constituency_id === (int) $constituencyId;
+        }
+
+        if (CampaignRoleScope::isChiefWardCampaigner($userModel)) {
+            return (int) (CampaignRoleScope::campaignerAreaSummary($userModel)['ward_id'] ?? 0) === $wardId;
+        }
+
+        return false;
+    }
+
+    /**
+     * Validates browser input; shows the first problem as a notification.
+     *
+     * @param  array<string,mixed>  $data
+     * @param  array<string,mixed>  $rules
+     */
+    protected function inputIsInvalid(array $data, array $rules): bool
+    {
+        $validator = \Illuminate\Support\Facades\Validator::make($data, $rules);
+
+        if ($validator->fails()) {
+            Notification::make()->title($validator->errors()->first())->warning()->send();
+
+            return true;
+        }
+
+        return false;
     }
 
     public function clearInspection(): void
@@ -483,6 +535,19 @@ class Dashboard extends BaseDashboard
                 ->warning()
                 ->send();
 
+            return;
+        }
+
+        if (! $this->canAccessWard((int) $this->suggestedCampaignerWardId)) {
+            Notification::make()->title('That ward is outside your constituency.')->danger()->send();
+
+            return;
+        }
+
+        if ($this->inputIsInvalid(
+            ['name' => trim($this->suggestedCampaignerName), 'phone' => trim($this->suggestedCampaignerPhone)],
+            ['name' => ['required', 'string', 'max:150'], 'phone' => ['nullable', 'string', 'max:40', 'regex:/^[0-9+()\\s.-]*$/']]
+        )) {
             return;
         }
 
@@ -528,7 +593,42 @@ class Dashboard extends BaseDashboard
             return;
         }
 
+        if ($this->inputIsInvalid(
+            [
+                'category' => $this->constGroupCategory ?: 'other',
+                'group' => trim($this->constGroupName),
+                'leader' => trim($this->constGroupLeaderName),
+                'phone' => trim($this->constGroupLeaderPhone),
+                'role' => trim($this->constGroupLeaderRole),
+                'members' => $this->constGroupMembersCount,
+            ],
+            [
+                'category' => ['required', 'string', 'max:60'],
+                'group' => ['required', 'string', 'max:150'],
+                'leader' => ['required', 'string', 'max:150'],
+                'phone' => ['nullable', 'string', 'max:40', 'regex:/^[0-9+()\\s.-]*$/'],
+                'role' => ['nullable', 'string', 'max:80'],
+                'members' => ['nullable', 'integer', 'min:0', 'max:10000000'],
+            ]
+        )) {
+            return;
+        }
+
         if (Schema::hasTable('ward_social_group_leaders')) {
+            $alreadyRecorded = WardSocialGroupLeader::query()
+                ->where('group_name', trim($this->constGroupName))
+                ->where('leader_name', trim($this->constGroupLeaderName))
+                ->when(
+                    Schema::hasColumn('ward_social_group_leaders', 'constituency_id'),
+                    fn ($q) => $q->where('constituency_id', CampaignRoleScope::resolvedConstituencyId($userModel))
+                )
+                ->exists();
+            if ($alreadyRecorded) {
+                Notification::make()->title('This group and leader are already recorded.')->warning()->send();
+
+                return;
+            }
+
             $payload = [
                 'group_category' => $this->constGroupCategory ?: 'other',
                 'group_name' => trim($this->constGroupName),
@@ -729,6 +829,33 @@ class Dashboard extends BaseDashboard
             return;
         }
 
+        if ($this->inputIsInvalid(
+            [
+                'village' => $villageName,
+                'station' => trim($this->newVillagePollingStation),
+                'leader' => trim($this->suggestedLeaderName),
+                'phone' => trim($this->suggestedLeaderPhone),
+                'role' => trim($this->suggestedLeaderRole),
+            ],
+            [
+                'village' => ['required', 'string', 'max:120'],
+                'station' => ['nullable', 'string', 'max:150'],
+                'leader' => ['nullable', 'string', 'max:150'],
+                'phone' => ['nullable', 'string', 'max:40', 'regex:/^[0-9+()\\s.-]*$/'],
+                'role' => ['nullable', 'string', 'max:100'],
+            ]
+        )) {
+            return;
+        }
+
+        // IDs come from the browser: the station and the extra villages must belong to this ward.
+        if ($this->newVillagePollingStationId
+            && ! PollingStation::query()->whereKey((int) $this->newVillagePollingStationId)->where('ward_id', (int) $wardId)->exists()) {
+            Notification::make()->title('That polling station is not in your ward.')->danger()->send();
+
+            return;
+        }
+
         $selectedStationName = $this->newVillagePollingStationId
             ? PollingStation::query()->whereKey((int) $this->newVillagePollingStationId)->value('name')
             : null;
@@ -736,6 +863,8 @@ class Dashboard extends BaseDashboard
         $pollingStationValue = $selectedStationName
             ?: (trim($this->newVillagePollingStation) !== '' ? trim($this->newVillagePollingStation) : null);
 
+        DB::beginTransaction();
+        try {
         $village = Village::query()->firstOrCreate(
             [
                 'ward_id' => (int) $wardId,
@@ -754,18 +883,24 @@ class Dashboard extends BaseDashboard
 
         $leaderName = trim($this->suggestedLeaderName);
         if ($leaderName !== '' && Schema::hasTable('village_leaders')) {
-            $leader = VillageLeader::query()->create([
-                'ward_id' => (int) $wardId,
-                'full_name' => $leaderName,
-                'phone' => trim($this->suggestedLeaderPhone) !== '' ? trim($this->suggestedLeaderPhone) : null,
-                'role_title' => trim($this->suggestedLeaderRole) !== '' ? trim($this->suggestedLeaderRole) : 'Village Leader',
-                'suggested_by' => $userModel->getKey(),
-                'is_hq_confirmed' => false,
-            ]);
+            // The same leader is not created twice by repeated submissions.
+            $leader = VillageLeader::query()->firstOrCreate(
+                [
+                    'ward_id' => (int) $wardId,
+                    'full_name' => $leaderName,
+                    'phone' => trim($this->suggestedLeaderPhone) !== '' ? trim($this->suggestedLeaderPhone) : null,
+                ],
+                [
+                    'role_title' => trim($this->suggestedLeaderRole) !== '' ? trim($this->suggestedLeaderRole) : 'Village Leader',
+                    'suggested_by' => $userModel->getKey(),
+                    'is_hq_confirmed' => false,
+                ]
+            );
 
+            $wardVillageIds = Village::query()->where('ward_id', (int) $wardId)->pluck('id')->map(fn ($id) => (int) $id)->all();
             $targetVillageIds = collect($this->suggestedLeaderVillageIds)
                 ->map(fn ($id) => (int) $id)
-                ->filter()
+                ->filter(fn (int $id): bool => in_array($id, $wardVillageIds, true))
                 ->push((int) $village->getKey())
                 ->unique()
                 ->values()
@@ -776,8 +911,14 @@ class Dashboard extends BaseDashboard
                 foreach ($targetVillageIds as $vId) {
                     $syncData[$vId] = ['is_primary' => $vId === (int) $village->getKey()];
                 }
-                $leader->villages()->sync($syncData);
+                $leader->villages()->syncWithoutDetaching($syncData);
             }
+        }
+
+        DB::commit();
+        } catch (\Throwable $e) {
+            DB::rollBack();
+            throw $e;
         }
 
         $this->newVillageName = '';
@@ -821,6 +962,44 @@ class Dashboard extends BaseDashboard
                 ->title('Please provide both the social group name and leader name.')
                 ->warning()
                 ->send();
+
+            return;
+        }
+
+        if ($this->inputIsInvalid(
+            [
+                'category' => $this->groupCategory ?: 'other',
+                'group' => trim($this->groupName),
+                'leader' => trim($this->groupLeaderName),
+                'phone' => trim($this->groupLeaderPhone),
+                'role' => trim($this->groupLeaderRole),
+                'members' => $this->groupMembersCount,
+            ],
+            [
+                'category' => ['required', 'string', 'max:60'],
+                'group' => ['required', 'string', 'max:150'],
+                'leader' => ['required', 'string', 'max:150'],
+                'phone' => ['nullable', 'string', 'max:40', 'regex:/^[0-9+()\\s.-]*$/'],
+                'role' => ['nullable', 'string', 'max:80'],
+                'members' => ['nullable', 'integer', 'min:0', 'max:10000000'],
+            ]
+        )) {
+            return;
+        }
+
+        if ($this->groupPollingStationId
+            && ! PollingStation::query()->whereKey((int) $this->groupPollingStationId)->where('ward_id', (int) $wardId)->exists()) {
+            Notification::make()->title('That polling station is not in your ward.')->danger()->send();
+
+            return;
+        }
+
+        if (WardSocialGroupLeader::query()
+            ->where('ward_id', (int) $wardId)
+            ->where('group_name', trim($this->groupName))
+            ->where('leader_name', trim($this->groupLeaderName))
+            ->exists()) {
+            Notification::make()->title('This group and leader are already recorded.')->warning()->send();
 
             return;
         }
@@ -1070,6 +1249,89 @@ class Dashboard extends BaseDashboard
             'pending_leaders' => array_values(array_filter($allLeaders, fn (array $row): bool => ! $row['is_hq_confirmed'])),
             'confirmed_leaders' => array_values(array_filter($allLeaders, fn (array $row): bool => $row['is_hq_confirmed'])),
         ];
+    }
+
+    /**
+     * Suggestions waiting for HQ: ward campaigners and social group leaders.
+     */
+    public function getHqPendingSuggestions(): array
+    {
+        $actor = Filament::auth()->user();
+        $empty = ['campaigners' => [], 'groups' => []];
+
+        if (! $actor instanceof User || ! CampaignRoleScope::isHqOrAdmin($actor)) {
+            return $empty;
+        }
+
+        $campaigners = [];
+        if (Schema::hasTable('suggested_ward_campaigners')) {
+            $campaigners = \Illuminate\Support\Facades\DB::table('suggested_ward_campaigners')
+                ->leftJoin('wards', 'wards.id', '=', 'suggested_ward_campaigners.ward_id')
+                ->where('suggested_ward_campaigners.is_hq_confirmed', false)
+                ->orderBy('suggested_ward_campaigners.id')
+                ->limit(100)
+                ->get(['suggested_ward_campaigners.id', 'suggested_ward_campaigners.candidate_name', 'suggested_ward_campaigners.phone', 'wards.name as ward_name'])
+                ->map(fn ($r): array => (array) $r)
+                ->all();
+        }
+
+        $groups = [];
+        if (Schema::hasTable('ward_social_group_leaders')) {
+            $groups = \App\Models\WardSocialGroupLeader::query()
+                ->where('is_hq_confirmed', false)
+                ->orderBy('id')
+                ->limit(100)
+                ->get()
+                ->map(fn ($g): array => [
+                    'id' => (int) $g->id,
+                    'group_name' => (string) $g->group_name,
+                    'leader_name' => (string) $g->leader_name,
+                    'phone' => $g->leader_phone,
+                ])
+                ->all();
+        }
+
+        return ['campaigners' => $campaigners, 'groups' => $groups];
+    }
+
+    public function reviewSuggestion(string $type, int $id, string $decision): void
+    {
+        $actor = Filament::auth()->user();
+
+        if (! $actor instanceof User || ! CampaignRoleScope::isHqOrAdmin($actor)) {
+            Notification::make()->title('Only HQ / Campaign leadership can review suggestions.')->danger()->send();
+
+            return;
+        }
+
+        if (! in_array($type, ['campaigner', 'group'], true) || ! in_array($decision, ['confirm', 'reject'], true)) {
+            return;
+        }
+
+        if ($type === 'campaigner' && Schema::hasTable('suggested_ward_campaigners')) {
+            $query = \Illuminate\Support\Facades\DB::table('suggested_ward_campaigners')->where('id', $id)->where('is_hq_confirmed', false);
+
+            if ($decision === 'confirm') {
+                $query->update(['is_hq_confirmed' => true, 'confirmed_by' => $actor->getKey(), 'confirmed_at' => now(), 'updated_at' => now()]);
+            } else {
+                $query->delete();
+            }
+        }
+
+        if ($type === 'group' && Schema::hasTable('ward_social_group_leaders')) {
+            $query = \App\Models\WardSocialGroupLeader::query()->whereKey($id)->where('is_hq_confirmed', false);
+
+            if ($decision === 'confirm') {
+                $query->update(['is_hq_confirmed' => true]);
+            } else {
+                $query->delete();
+            }
+        }
+
+        Notification::make()
+            ->title($decision === 'confirm' ? 'Suggestion confirmed.' : 'Suggestion rejected and removed.')
+            ->success()
+            ->send();
     }
 
     public function confirmVillageLeader(int $leaderId): void

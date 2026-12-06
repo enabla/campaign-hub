@@ -17,8 +17,9 @@ class CitizenViewSubmissionController extends Controller
     public function create(): View
     {
         $settings = CampaignSetting::current();
-        $wards = Ward::orderBy('sort_order')->orderBy('name')->get();
+        $wards = \App\Support\PublicWardScope::query()->orderBy('sort_order')->orderBy('name')->get();
         $villagesByWard = Village::query()
+    ->whereIn('ward_id', $wards->pluck('id'))
     ->orderBy('sort_order')
     ->orderBy('name')
     ->get(['id', 'ward_id', 'name'])

@@ -13,7 +13,18 @@ class EditWard extends EditRecord
     protected function getHeaderActions(): array
     {
         return [
-            DeleteAction::make(),
+            DeleteAction::make()
+                ->before(function (DeleteAction $action, $record): void {
+                    $deps = \App\Support\DeletionGuard::dependents('ward_id', (int) $record->getKey(), \App\Support\DeletionGuard::WARD_TABLES);
+                    if ($deps !== []) {
+                        \Filament\Notifications\Notification::make()
+                            ->danger()
+                            ->title('This ward still has records')
+                            ->body('Remove or move these first: '.collect($deps)->map(fn ($n, $t) => "{$t} ({$n})")->implode(', '))
+                            ->send();
+                        $action->cancel();
+                    }
+                }),
         ];
     }
 }

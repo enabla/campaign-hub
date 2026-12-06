@@ -55,7 +55,15 @@ class CampaignSetting extends Model
         'contact_email',
         'privacy_notice_en',
         'privacy_notice_sw',
+        'allow_pa_register_team',
     ];
+
+    protected function casts(): array
+    {
+        return [
+            'allow_pa_register_team' => 'boolean',
+        ];
+    }
 
     protected $attributes = [
         'candidate_name' => '',

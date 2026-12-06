@@ -48,6 +48,12 @@ class Sector extends Model
             if (blank($sector->slug)) {
                 $sector->slug = Str::slug($sector->title_en);
             }
+
+            // Record who approved the Kiswahili text, on the server.
+            if ($sector->sw_status === 'approved' && $sector->isDirty('sw_status')) {
+                $sector->sw_reviewed_by = \Illuminate\Support\Facades\Auth::id();
+                $sector->sw_reviewed_at = now();
+            }
         });
     }
 

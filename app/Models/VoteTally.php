@@ -139,4 +139,14 @@ class VoteTally extends Model
             'total_votes_cast' => $totalValid + $spoilt,
         ];
     }
+
+    protected static function booted(): void
+    {
+        // A code typed in by an agent becomes the station's code when HQ has not set one.
+        static::saved(function (VoteTally $tally): void {
+            if (filled($tally->polling_station_code)) {
+                \App\Support\StationCodes::remember($tally->ward_id, $tally->polling_station_name, $tally->polling_station_code);
+            }
+        });
+    }
 }

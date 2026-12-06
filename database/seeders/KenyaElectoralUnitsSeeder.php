@@ -15,8 +15,14 @@ class KenyaElectoralUnitsSeeder extends Seeder
     {
         $jsonPath = database_path('data/kenya_electoral_units.json');
 
-        $structure = File::exists($jsonPath)
+        // A data file replaces the built-in list only if it is complete (all 47 counties);
+        // the small sample file would otherwise silently leave almost every area out.
+        $fromFile = File::exists($jsonPath)
             ? json_decode((string) File::get($jsonPath), true, 512, JSON_THROW_ON_ERROR)
+            : null;
+
+        $structure = (is_array($fromFile) && count($fromFile) >= 47)
+            ? $fromFile
             : $this->defaultCountiesAndConstituencies();
 
         DB::transaction(function () use ($structure): void {
@@ -59,14 +65,19 @@ class KenyaElectoralUnitsSeeder extends Seeder
                                 'constituency_id' => $constituency->id,
                                 'name' => $wardName,
                             ],
-                            [
-                                'ward_id' => $wardEntry['ward_id'] ?? null,
-                            ]
+                            []
                         );
                     }
                 }
             }
         });
+
+        $this->command?->info(sprintf(
+            'Seeded: %d counties, %d constituencies, %d wards (wards come from PollingStationSeeder / data.json).',
+            County::query()->count(),
+            Constituency::query()->count(),
+            Ward::query()->count()
+        ));
     }
 
     /**

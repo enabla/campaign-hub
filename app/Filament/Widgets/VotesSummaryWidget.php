@@ -17,7 +17,7 @@ class VotesSummaryWidget extends Widget
 
     protected static ?int $sort = 2;
 
-    public static function canAccess(): bool
+    public static function canView(): bool
     {
         /** @var \App\Models\User|null $user */
         $user = Filament::auth()->user();
@@ -36,7 +36,11 @@ class VotesSummaryWidget extends Widget
         $competitorVotes = (int) $tallies->sum(fn ($row) => VoteTally::sumOtherAspirantsVotes($row->other_aspirants));
         $totalVotes = (int) $tallies->sum('votes_count') + $competitorVotes;
         $ourVotes = (int) $tallies->where('is_our_candidate', true)->sum('votes_count');
-        $stations = $tallies->pluck('polling_station_name')->filter()->unique()->count();
+        $stations = $tallies
+            ->filter(fn ($row) => filled($row->polling_station_name))
+            ->map(fn ($row) => ($row->ward_id ?? '').'|'.mb_strtolower(trim((string) ($row->polling_station_code ?: $row->polling_station_name))))
+            ->unique()
+            ->count();
         
 
         return [

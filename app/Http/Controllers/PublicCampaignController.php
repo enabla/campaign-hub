@@ -86,6 +86,8 @@ class PublicCampaignController extends Controller
             ->where('published_at', '<=', now())
             ->with(['sector', 'ward', 'village']);
 
+        $request->validate(['sector' => ['nullable', 'string', 'max:100'], 'ward' => ['nullable', 'string', 'max:100']]);
+
         if ($request->filled('sector')) {
             $query->whereHas('sector', fn ($q) => $q->where('slug', $request->string('sector')));
         }
@@ -123,6 +125,8 @@ class PublicCampaignController extends Controller
         $query = Project::query()
             ->where('is_published', true)
             ->with(['sector', 'ward', 'village']);
+
+        $request->validate(['sector' => ['nullable', 'string', 'max:100'], 'ward' => ['nullable', 'string', 'max:100']]);
 
         if ($request->filled('sector')) {
             $query->whereHas('sector', fn ($q) => $q->where('slug', $request->string('sector')));

@@ -80,9 +80,7 @@ class CreateCampaignerProfile extends CreateRecord
                 if (Schema::hasColumn('users', 'polling_station_name') && filled($data['polling_station_name'] ?? null)) {
                     $sync['polling_station_name'] = $data['polling_station_name'];
                 }
-                if (Schema::hasColumn('users', 'can_view_issue_contacts')) {
-                    $sync['can_view_issue_contacts'] = (bool) ($data['can_view_submitter_contacts'] ?? false);
-                }
+                // can_view_issue_contacts on the user is kept in step by CampaignerProfile (saved/deleted).
                 if ($sync !== []) {
                     $user->update($sync);
                 }

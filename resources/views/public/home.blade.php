@@ -13,27 +13,28 @@
     @if ($heroSlides->isNotEmpty())
         @php $firstSlide = $heroSlides->first(); @endphp
         <section class="relative overflow-hidden bg-stone-900 text-white">
-            @if ($firstSlide->imageUrl())
-                <img src="{{ $firstSlide->imageUrl() }}" alt="{{ $firstSlide->trans('title') }}" class="h-128 w-full object-cover opacity-55">
+            @php $slideImage = $firstSlide->posterUrl(); @endphp
+            @if ($slideImage)
+                <img src="{{ $slideImage }}" alt="{{ $firstSlide->trans('headline') }}" class="h-128 w-full object-cover opacity-55">
             @endif
-            <div class="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8 {{ $firstSlide->imageUrl() ? 'absolute inset-0 flex flex-col justify-center' : '' }}">
+            <div class="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8 {{ $slideImage ? 'absolute inset-0 flex flex-col justify-center' : '' }}">
                 @if (filled($seatLabel) || filled($areaOfRepresentation))
                     <p class="mb-2 text-xs font-bold uppercase tracking-widest text-amber-300">
                         {{ $seatLabel }}@if(filled($areaOfRepresentation)) • {{ $areaOfRepresentation }}@endif
                     </p>
                 @endif
                 <h1 class="max-w-3xl text-3xl font-extrabold tracking-tight sm:text-5xl">
-                    {{ $firstSlide->trans('title') }}
+                    {{ $firstSlide->trans('headline') }}
                 </h1>
-                @if ($firstSlide->trans('subtitle'))
+                @if ($firstSlide->trans('subheadline'))
                     <p class="mt-4 max-w-2xl text-lg text-stone-200">
-                        {{ $firstSlide->trans('subtitle') }}
+                        {{ $firstSlide->trans('subheadline') }}
                     </p>
                 @endif
-                @if ($firstSlide->trans('cta_label') && $firstSlide->cta_url)
+                @if ($firstSlide->trans('cta_primary_text') && $firstSlide->cta_primary_url)
                     <div class="mt-6">
-                        <a href="{{ $firstSlide->cta_url }}" class="inline-block rounded-lg px-6 py-3 text-sm font-semibold text-white shadow" style="background-color: var(--brand-primary)">
-                            {{ $firstSlide->trans('cta_label') }}
+                        <a href="{{ $firstSlide->cta_primary_url }}" class="inline-block rounded-lg px-6 py-3 text-sm font-semibold text-white shadow" style="background-color: var(--brand-primary)">
+                            {{ $firstSlide->trans('cta_primary_text') }}
                         </a>
                     </div>
                 @endif

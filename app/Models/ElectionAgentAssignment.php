@@ -7,6 +7,26 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class ElectionAgentAssignment extends Model
 {
+    protected static function booted(): void
+    {
+        // When an agent's last assignment ends, the account is switched off instead of
+        // quietly becoming an ordinary field campaigner.
+        static::deleted(function (self $assignment): void {
+            if (! $assignment->user_id) {
+                return;
+            }
+
+            $user = \App\Models\User::query()->find($assignment->user_id);
+            if (! $user || $user->team_role !== 'agent') {
+                return;
+            }
+
+            if (! static::query()->where('user_id', $user->getKey())->exists()) {
+                $user->forceFill(['is_active' => false])->save();
+            }
+        });
+    }
+
     public const array AGENT_LEVELS = [
         'polling_station' => 'Polling Station Agent',
         'constituency' => 'Constituency Tallying Agent',

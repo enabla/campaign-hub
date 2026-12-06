@@ -12,6 +12,7 @@ use App\Models\User;
 use App\Models\VoteTally;
 use App\Models\Ward;
 use App\Support\CampaignRoleScope;
+use App\Support\StationCodes;
 use App\Support\VoteAccess;
 use BackedEnum;
 use Filament\Actions\Action;
@@ -318,6 +319,16 @@ class VoteTallyResource extends Resource
         return $query->orderBy('name')->pluck('name', 'id')->all();
     }
 
+    /** Shows the HQ-recorded IEBC code as soon as the ward and station name are known. */
+    protected static function fillOfficialStationCode(Set $set, Get $get, bool $canVerify): void
+    {
+        $official = StationCodes::official($get('ward_id'), $get('polling_station_name'));
+
+        if ($official !== null) {
+            $set('polling_station_code', $official);
+        }
+    }
+
     public static function form(Schema $schema): Schema
     {
         $user = self::currentUser();
@@ -419,6 +430,9 @@ class VoteTallyResource extends Resource
                 ->disabled(fn () => ! $canVerify && filled($lockedWard))
                 ->dehydrated()
                 ->live()
+                ->afterStateUpdated(function (Set $set, Get $get) use ($canVerify): void {
+                    static::fillOfficialStationCode($set, $get, $canVerify);
+                })
                 ->searchable()
                 ->visible(fn (Get $get): bool => ($get('tally_level') ?? $defaultLevel) === 'polling_station')
                 ->required(fn (Get $get): bool => ($get('tally_level') ?? $defaultLevel) === 'polling_station');
@@ -430,15 +444,26 @@ class VoteTallyResource extends Resource
                 ->default(fn () => $assignedStation)
                 ->disabled(fn () => ! $canVerify && filled($assignedStation))
                 ->dehydrated()
+                ->live(onBlur: true)
+                ->afterStateUpdated(function (Set $set, Get $get) use ($canVerify): void {
+                    static::fillOfficialStationCode($set, $get, $canVerify);
+                })
                 ->required(fn (Get $get): bool => ($get('tally_level') ?? $defaultLevel) === 'polling_station')
                 ->maxLength(255);
         }
+
+        $lockedWardForCode = $agentDefaults['ward_id'] ?? $user?->ward_id ?? $setting?->ward_id;
 
         if (DbSchema::hasColumn('vote_tallies', 'polling_station_code')) {
             $stationFields[] = TextInput::make('polling_station_code')
                 ->label('IEBC Station Code')
                 ->default(fn () => $assignedStationCode)
-                ->disabled(fn () => ! $canVerify && filled($assignedStationCode))
+                // Locked when HQ has recorded the code for this station; otherwise the agent fills it in.
+                ->disabled(fn (Get $get) => ! $canVerify
+                    && (filled($assignedStationCode) || StationCodes::official($get('ward_id') ?? $lockedWardForCode, $get('polling_station_name') ?? $assignedStation) !== null))
+                ->helperText(fn (Get $get): string => StationCodes::official($get('ward_id') ?? $lockedWardForCode, $get('polling_station_name') ?? $assignedStation) !== null
+                    ? 'Filled in by HQ for this station.'
+                    : 'HQ has not recorded a code for this station yet. Enter it from the form; it will be saved for this station.')
                 ->dehydrated()
                 ->maxLength(60);
         }

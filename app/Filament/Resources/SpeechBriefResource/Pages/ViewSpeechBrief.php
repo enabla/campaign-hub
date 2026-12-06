@@ -96,7 +96,18 @@ class ViewSpeechBrief extends ViewRecord
                         ? "Kenyan campaign rally speech for {$location}"
                         : 'Kenyan campaign rally speech';
 
-                    $translated = $translator->translate($sourceText, $context);
+                    try {
+                        $translated = $translator->translate($sourceText, $context);
+                    } catch (\Throwable $e) {
+                        report($e);
+                        Notification::make()
+                            ->title('The translation service is not available right now')
+                            ->body('Please try again in a moment.')
+                            ->danger()
+                            ->send();
+
+                        return;
+                    }
 
                     $brief->update([
                         'generated_speech_sw' => $translated,

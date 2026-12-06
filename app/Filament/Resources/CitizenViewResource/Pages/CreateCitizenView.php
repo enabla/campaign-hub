@@ -13,6 +13,7 @@ class CreateCitizenView extends CreateRecord
     protected function mutateFormDataBeforeCreate(array $data): array
     {
         $data['captured_by'] ??= Auth::id();
+        $data = \App\Support\LocksCampaignerArea::apply($data, Auth::user());
 
         return $data;
     }

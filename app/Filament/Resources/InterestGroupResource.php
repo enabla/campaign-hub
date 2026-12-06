@@ -113,6 +113,13 @@ class InterestGroupResource extends Resource
                     Textarea::make('description')
                         ->label('Notes / Description')
                         ->columnSpanFull(),
+
+                    Textarea::make('core_needs')
+                        ->label('Core needs of this group (used in speech briefs)')
+                        ->helperText('Do not enter phone numbers or personal details.')
+                        ->maxLength(1000)
+                        ->columnSpanFull()
+                        ->visible(DbSchema::hasColumn('interest_groups', 'core_needs')),
                 ]),
         ]);
     }

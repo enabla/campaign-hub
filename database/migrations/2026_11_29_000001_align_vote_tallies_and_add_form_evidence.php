@@ -55,6 +55,11 @@ return new class extends Migration
             return;
         }
 
+        // Rolling back drops the vote and evidence columns. Refuse if tallies exist.
+        if (\Illuminate\Support\Facades\DB::table('vote_tallies')->exists()) {
+            throw new \RuntimeException('Refusing to roll back: vote_tallies contains data. Back it up and empty it first.');
+        }
+
         Schema::table('vote_tallies', function (Blueprint $table): void {
             $cols = [
                 'polling_station_name',

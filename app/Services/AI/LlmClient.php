@@ -45,10 +45,17 @@ class LlmClient
                 $payload['reasoning_effort'] = 'low';
             }
 
-            $response = Http::withToken($apiKey)
-                ->connectTimeout(8)
-                ->timeout(18)
-                ->post("{$baseUrl}/chat/completions", $payload);
+            try {
+                $response = Http::withToken($apiKey)
+                    ->connectTimeout(8)
+                    ->timeout(18)
+                    ->post("{$baseUrl}/chat/completions", $payload);
+            } catch (\Illuminate\Http\Client\ConnectionException $e) {
+                // Time-out or network failure: try the next fallback model.
+                $lastError = "Model [{$model}] unreachable: " . $e->getMessage();
+
+                continue;
+            }
 
             if ($response->successful()) {
                 return trim((string) data_get($response->json(), 'choices.0.message.content', ''));

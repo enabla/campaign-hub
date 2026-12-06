@@ -175,6 +175,13 @@ return new class extends Migration
 
     public function down(): void
     {
+        // Rolling back would permanently delete team and agent data. Refuse if any exists.
+        foreach (['campaigner_profiles', 'election_agent_assignments', 'campaigner_ward_villages', 'interest_groups'] as $guarded) {
+            if (Schema::hasTable($guarded) && \Illuminate\Support\Facades\DB::table($guarded)->exists()) {
+                throw new \RuntimeException("Refusing to roll back: table {$guarded} contains data. Back it up and empty it first.");
+            }
+        }
+
         if (Schema::hasTable('citizen_view_submissions')) {
             Schema::table('citizen_view_submissions', function (Blueprint $table): void {
                 foreach ([

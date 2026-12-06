@@ -25,11 +25,6 @@ class InterestGroupSeeder extends Seeder
         $hasIsActive = Schema::hasColumn('interest_groups', 'is_active');
         $hasWardId = Schema::hasColumn('interest_groups', 'ward_id');
 
-        $fallbackWardId = null;
-        if ($hasWardId && Schema::hasTable('wards')) {
-            $fallbackWardId = DB::table('wards')->orderBy('id')->value('id');
-        }
-
         $groups = [
             ['name' => 'Teachers', 'name_en' => 'Teachers', 'name_sw' => 'Walimu', 'slug' => 'teachers', 'category' => 'education', 'group_type' => 'education', 'sort_order' => 10],
             ['name' => 'Bodaboda Operators', 'name_en' => 'Bodaboda Operators', 'name_sw' => 'Waendeshaji Bodaboda', 'slug' => 'bodaboda-operators', 'category' => 'transport', 'group_type' => 'transport', 'sort_order' => 20],
@@ -69,8 +64,9 @@ class InterestGroupSeeder extends Seeder
             if ($hasSlug) {
                 $payload['slug'] = $group['slug'];
             }
-            if ($hasWardId && $fallbackWardId !== null) {
-                $payload['ward_id'] = $fallbackWardId;
+            // General groups belong to the whole campaign, not to one ward.
+            if ($hasWardId) {
+                $payload['ward_id'] = null;
             }
 
             if ($hasSlug) {

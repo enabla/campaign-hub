@@ -203,7 +203,7 @@ it('formats vote tally rows with constituency name and valid vote totals', funct
         'name' => 'Othaya',
     ]);
 
-    VoteTally::create([
+    $tally = VoteTally::create([
         'tally_level' => 'polling_station',
         'constituency_id' => $constituency->id,
         'polling_station_name' => 'Othaya Approved School',
@@ -225,5 +225,5 @@ it('formats vote tally rows with constituency name and valid vote totals', funct
         ->and($rows[0]['our_aspirant_votes'])->toBe(320)
         ->and($rows[0]['total_valid_votes'])->toBe(500)
         ->and($rows[0]['form_file_name'])->toBe('station-004.jpg')
-        ->and($rows[0]['form_file_url'])->toContain('/storage/tally-forms/station-004.jpg');
+        ->and($rows[0]['form_file_url'])->toContain('/tally-forms/' . $tally->id);
 });

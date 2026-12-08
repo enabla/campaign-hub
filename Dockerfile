@@ -1,4 +1,4 @@
-# Stage 1: Base PHP + FrankenPHP runtime with all required extensions (including intl)
+# Stage 1: Base PHP + FrankenPHP runtime with required extensions (including intl)
 FROM dunglas/frankenphp:1-php8.4-alpine AS php-base
 
 RUN install-php-extensions \
@@ -52,4 +52,22 @@ ENV APP_DEBUG=false
 
 EXPOSE 80
 
-CMD ["sh", "-c", "mkdir -p /app/public/uploads && cp -rn /app/resources/seed-uploads/. /app/public/uploads/ 2>/dev/null || true && chown -R www-data:www-data /app/public/uploads && php artisan config:clear && php artisan config:cache && frankenphp run --config /etc/caddy/Caddyfile"]
+CMD ["sh", "-c", "\
+mkdir -p /app/public/uploads && \
+if [ -d /app/resources/seed-uploads ]; then \
+  cd /app/resources/seed-uploads && \
+  find . -type f | while IFS= read -r rel; do \
+    src=\"/app/resources/seed-uploads/${rel#./}\"; \
+    dst=\"/app/public/uploads/${rel#./}\"; \
+    if [ ! -e \"$dst\" ]; then \
+      mkdir -p \"$(dirname \"$dst\")\" && \
+      cp \"$src\" \"$dst\"; \
+    fi; \
+  done; \
+  cd /app; \
+fi && \
+chown -R www-data:www-data /app/storage /app/bootstrap/cache /app/public/uploads && \
+php artisan config:clear && \
+php artisan config:cache && \
+exec frankenphp run --config /etc/caddy/Caddyfile \
+"]

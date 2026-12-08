@@ -9,3 +9,6 @@
 /.github export-ignore
 CHANGELOG.md export-ignore
 .styleci.yml export-ignore
+
+# Enforce LF line endings for SQL dumps
+*.sql text eol=lf

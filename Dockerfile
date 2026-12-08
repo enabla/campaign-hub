@@ -1,14 +1,21 @@
-# Stage 1: Build frontend assets (Vite / Tailwind / Filament)
+# Stage 1: Install PHP dependencies (needed before Vite/Tailwind/Filament asset build)
+FROM composer:2 AS vendor
+WORKDIR /app
+COPY composer.json composer.lock ./
+RUN composer install --no-dev --no-scripts --no-interaction --prefer-dist --no-autoloader
+COPY . .
+RUN composer dump-autoload --optimize --no-dev
+
+# Stage 2: Build frontend assets (Vite / Tailwind / Filament) with vendor available
 FROM node:22-alpine AS frontend
 WORKDIR /app
 COPY package*.json ./
 RUN npm ci
-COPY resources ./resources
-COPY public ./public
-COPY vite.config.* ./
+COPY . .
+COPY --from=vendor /app/vendor ./vendor
 RUN npm run build
 
-# Stage 2: Production PHP + Caddy runtime (FrankenPHP)
+# Stage 3: Production PHP + Caddy runtime (FrankenPHP)
 FROM dunglas/frankenphp:1-php8.4-alpine
 
 # Install PHP extensions required by Laravel, Filament, Livewire, and MariaDB
@@ -29,18 +36,16 @@ RUN cp "$PHP_INI_DIR/php.ini-production" "$PHP_INI_DIR/php.ini" && \
 
 WORKDIR /app
 
-# Install Composer and production PHP dependencies
-COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
-COPY composer.json composer.lock ./
-RUN composer install --no-dev --no-scripts --no-interaction --prefer-dist
-
-# Copy application code and compiled frontend assets
+# Copy application code, installed vendor packages, and compiled frontend assets
 COPY . .
+COPY --from=vendor /app/vendor ./vendor
 COPY --from=frontend /app/public/build ./public/build
 
-# Run post-autoload scripts and set storage permissions
-RUN composer dump-autoload --optimize --no-dev && \
-    chown -R www-data:www-data /app/storage /app/bootstrap/cache
+# Ensure writable/kept directories exist and belong to www-data
+RUN mkdir -p /app/storage /app/bootstrap/cache /app/public/uploads && \
+    chown -R www-data:www-data /app/storage /app/bootstrap/cache /app/public/uploads
+
+VOLUME ["/app/public/uploads"]
 
 # Serve HTTP on port 80 inside the container (Blitz.cloud handles external HTTPS)
 ENV SERVER_NAME=:80

@@ -52,4 +52,4 @@ ENV APP_DEBUG=false
 
 EXPOSE 80
 
-CMD ["sh", "-c", "php artisan config:cache && php artisan route:cache && php artisan view:cache && frankenphp run --config /etc/frankenphp/Caddyfile"]
+CMD ["sh", "-c", "mkdir -p /app/public/uploads && cp -rn /app/resources/seed-uploads/. /app/public/uploads/ 2>/dev/null || true && chown -R www-data:www-data /app/public/uploads && php artisan config:clear && php artisan config:cache && frankenphp run --config /etc/caddy/Caddyfile"]

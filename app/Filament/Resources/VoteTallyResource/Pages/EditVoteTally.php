@@ -30,12 +30,22 @@ class EditVoteTally extends EditRecord
             $stored = VoteTally::normalizeOtherAspirantsInput($data['other_aspirants'] ?? []);
             $map = [];
 
+            $matched = [];
             foreach ($competitors as $idx => $comp) {
-                $match = collect($stored)->first(fn (array $row): bool => static::sameCompetitor($row, $comp));
-                $map["c_{$idx}"] = (int) ($match['votes'] ?? 0);
+                // Same name and party first, then the same name with a differently written party.
+                $matchKey = collect($stored)->search(fn (array $row): bool => static::sameCompetitor($row, $comp));
+                if ($matchKey === false) {
+                    $matchKey = collect($stored)->search(fn (array $row): bool => static::sameName($row, $comp));
+                }
+                $map["c_{$idx}"] = $matchKey === false ? 0 : (int) $stored[$matchKey]['votes'];
+                if ($matchKey !== false) {
+                    $matched[] = $matchKey;
+                }
             }
 
             $data['competitor_votes_map'] = $map;
+            // Everything saved that no registered competitor accounts for stays visible and editable.
+            $data['unlisted_aspirants'] = collect($stored)->reject(fn ($row, $k) => in_array($k, $matched, true))->values()->all();
         }
 
         return $data;

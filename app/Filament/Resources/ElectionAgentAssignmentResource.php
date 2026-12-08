@@ -286,8 +286,24 @@ class ElectionAgentAssignmentResource extends Resource
                         ->searchable()
                         ->visible(fn (Get $get): bool => $get('agent_level') === 'polling_station'),
 
+                    Select::make('station_pick')
+                        ->label('Polling station / stream')
+                        ->helperText('Each stream has its own IEBC code and Form. Pick the one this agent will cover; name and code fill in.')
+                        ->options(fn (Get $get) => \App\Support\StationCodes::optionsForWard($get('ward_id')))
+                        ->searchable()
+                        ->live()
+                        ->dehydrated(false)
+                        ->afterStateUpdated(function (Set $set, ?string $state): void {
+                            $d = \App\Support\StationCodes::details($state);
+                            if ($d) {
+                                $set('polling_station_name', $d['name']);
+                                $set('polling_station_code', $d['code']);
+                            }
+                        })
+                        ->visible(fn (Get $get): bool => $get('agent_level') === 'polling_station'),
+
                     TextInput::make('polling_station_name')
-                        ->label('Polling Station Name')
+                        ->label('Polling Station / Stream Name')
                         ->default(fn () => request()->string('polling_station_name')->toString() ?: null)
                         ->visible(fn (Get $get): bool => $get('agent_level') === 'polling_station')
                         ->required(fn (Get $get): bool => $get('agent_level') === 'polling_station')

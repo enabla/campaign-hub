@@ -52,4 +52,36 @@ class StationCodes
             ->where(fn ($q) => $q->whereNull('iebc_code')->orWhere('iebc_code', ''))
             ->update(['iebc_code' => $code]);
     }
+
+    /**
+     * Every polling station (stream) in a ward, for the pick-list on data-entry forms.
+     * Each stream has its own IEBC code, its own statutory form and its own tally.
+     *
+     * @return array<int, string> station id => "Name (code)"
+     */
+    public static function optionsForWard(mixed $wardId): array
+    {
+        if (! filled($wardId) || ! Schema::hasTable('polling_stations')) {
+            return [];
+        }
+
+        return PollingStation::query()
+            ->where('ward_id', (int) $wardId)
+            ->orderBy('name')
+            ->get(['id', 'name', 'iebc_code'])
+            ->mapWithKeys(fn (PollingStation $s) => [$s->id => $s->name.(filled($s->iebc_code) ? ' ('.$s->iebc_code.')' : ' (no code yet)')])
+            ->all();
+    }
+
+    /** @return array{name: string, code: ?string}|null */
+    public static function details(mixed $stationId): ?array
+    {
+        if (! filled($stationId)) {
+            return null;
+        }
+
+        $s = PollingStation::query()->find((int) $stationId);
+
+        return $s ? ['name' => (string) $s->name, 'code' => filled($s->iebc_code) ? (string) $s->iebc_code : null] : null;
+    }
 }

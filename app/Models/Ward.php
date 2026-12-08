@@ -11,6 +11,7 @@ class Ward extends Model
 {
     protected $fillable = [
     'constituency_id',
+    'code',
     'name',
     'slug',
     'registered_voters',

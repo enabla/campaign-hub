@@ -115,7 +115,7 @@
                             class="rounded-lg border border-emerald-700/30 bg-emerald-50 px-2.5 py-1.5 text-xs font-bold text-emerald-900 hover:bg-emerald-100">
                             {{ app()->getLocale() === 'sw' ? 'Dashibodi' : 'Portal' }}
                         </a>
-                        @livewire('urgent-events-envelope')
+                        @include('partials.urgent-events-envelope')
                     </div>
                 @endif
 
@@ -134,7 +134,7 @@
 
             <div class="flex items-center gap-2 lg:hidden">
                 @if ($isExecutiveUser)
-                    @livewire('urgent-events-envelope')
+                    @include('partials.urgent-events-envelope')
                 @endif
                 <button type="button" @click="mobileOpen = !mobileOpen" class="rounded-lg border border-stone-300 p-2"
                     aria-label="Menu">

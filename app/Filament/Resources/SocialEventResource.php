@@ -212,13 +212,7 @@ class SocialEventResource extends Resource
                     ->searchable()
                     ->limit(40),
 
-                TextColumn::make('ward.name')
-                    ->label('Ward')
-                    ->sortable(),
-
-                TextColumn::make('village.name')
-                    ->label('Village')
-                    ->placeholder('—'),
+                ...\App\Support\AreaTable::columns(),
 
                 TextColumn::make('urgency')
                     ->label('Urgency')
@@ -251,9 +245,11 @@ class SocialEventResource extends Resource
                 SelectFilter::make('urgency')
                     ->options(SocialEvent::URGENCY_LEVELS),
 
-                SelectFilter::make('ward_id')
-                    ->label('Ward')
-                    ->relationship('ward', 'name'),
+                ...\App\Support\AreaTable::filters(),
+
+                \Filament\Tables\Filters\Filter::make('urgent')
+                    ->label('Urgent / VIP, not resolved')
+                    ->query(fn (\Illuminate\Database\Eloquent\Builder $query): \Illuminate\Database\Eloquent\Builder => $query->urgentForEnvelope()),
 
                 TernaryFilter::make('is_resolved')
                     ->label('Resolution Status')

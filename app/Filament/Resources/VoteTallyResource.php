@@ -259,7 +259,7 @@ class VoteTallyResource extends Resource
         $ourVotes = max(0, (int) ($get('votes_count') ?? 0));
         $spoilt = max(0, (int) ($get('spoilt_votes') ?? 0));
 
-        $othersTotal = VoteTally::sumOtherAspirantsVotes($get('other_aspirants'));
+        $othersTotal = VoteTally::sumOtherAspirantsVotes($get('other_aspirants')) + VoteTally::sumOtherAspirantsVotes($get('unlisted_aspirants'));
         $mapTotal = 0;
         $competitorMap = $get('competitor_votes_map');
         if (is_array($competitorMap)) {
@@ -268,7 +268,8 @@ class VoteTallyResource extends Resource
             }
         }
 
-        $totalValid = $ourVotes + max($othersTotal, $mapTotal);
+        $unlisted = VoteTally::sumOtherAspirantsVotes($get('unlisted_aspirants'));
+        $totalValid = $ourVotes + max($othersTotal - $unlisted, $mapTotal) + $unlisted;
 
         if (DbSchema::hasColumn('vote_tallies', 'total_valid_votes')) {
             $set('total_valid_votes', $totalValid);
@@ -439,6 +440,7 @@ class VoteTallyResource extends Resource
                 ->dehydrated()
                 ->live()
                 ->afterStateUpdated(function (Set $set, Get $get) use ($canVerify): void {
+                    $set('station_pick', null);
                     static::fillOfficialStationCode($set, $get, $canVerify);
                 })
                 ->searchable()
@@ -447,8 +449,26 @@ class VoteTallyResource extends Resource
         }
 
         if (DbSchema::hasColumn('vote_tallies', 'polling_station_name')) {
+            // Every stream has its own IEBC code, form and result, so the agent picks the exact stream.
+            $stationFields[] = Select::make('station_pick')
+                ->label('Polling station / stream')
+                ->helperText('Pick the stream whose Form you are entering. Name and IEBC code fill in automatically.')
+                ->options(fn (Get $get) => StationCodes::optionsForWard($get('ward_id') ?? ($agentDefaults['ward_id'] ?? $user?->ward_id)))
+                ->searchable()
+                ->live()
+                ->dehydrated(false)
+                ->disabled(fn () => ! $canVerify && filled($assignedStation))
+                ->afterStateUpdated(function (Set $set, ?string $state): void {
+                    $d = StationCodes::details($state);
+                    if ($d) {
+                        $set('polling_station_name', $d['name']);
+                        $set('polling_station_code', $d['code']);
+                    }
+                })
+                ->visible(fn (Get $get): bool => ($get('tally_level') ?? $defaultLevel) === 'polling_station');
+
             $stationFields[] = TextInput::make('polling_station_name')
-                ->label('Polling Station / Centre Name')
+                ->label('Polling Station / Stream Name')
                 ->default(fn () => $assignedStation)
                 ->disabled(fn () => ! $canVerify && filled($assignedStation))
                 ->dehydrated()
@@ -500,6 +520,9 @@ class VoteTallyResource extends Resource
             $resultsFields[] = TextInput::make('candidate_name')
                 ->label(new HtmlString('<strong>Our Aspirant Name</strong>'))
                 ->default($ourCandidateName)
+                ->disabled(fn () => ! $canVerify)
+                ->dehydrated()
+                ->helperText(fn () => $canVerify ? null : 'Set by HQ. You cannot change this.')
                 ->required()
                 ->maxLength(255);
         }
@@ -508,6 +531,8 @@ class VoteTallyResource extends Resource
             $resultsFields[] = TextInput::make('party_or_label')
                 ->label('Party / Independent Label')
                 ->default(fn () => $setting?->party_name)
+                ->disabled(fn () => ! $canVerify)
+                ->dehydrated()
                 ->maxLength(120);
         }
 
@@ -565,6 +590,31 @@ class VoteTallyResource extends Resource
                     ->description('Competitor names and political parties/independent labels are pre-set by HQ—enter each competitor\'s vote count below.')
                     ->columns(['default' => 1, 'sm' => 2])
                     ->schema($presetInputs)
+                    ->columnSpanFull();
+
+                // Rivals already saved on this tally that are not in HQ's list (or are spelled differently), plus any extra rival.
+                $resultsFields[] = Repeater::make('unlisted_aspirants')
+                    ->label('Other rivals on this form (not in the list above)')
+                    ->helperText('Rivals already recorded on this tally that do not match HQ\'s list appear here. Add a row for any other name on the form.')
+                    ->schema([
+                        TextInput::make('aspirant_name')->label('Aspirant Name')->required()->maxLength(255),
+                        TextInput::make('party')->label('Party / Ticket')->maxLength(120),
+                        TextInput::make('votes')
+                            ->label('Votes')
+                            ->numeric()
+                            ->integer()
+                            ->minValue(0)
+                            ->default(0)
+                            ->live(onBlur: true)
+                            ->afterStateUpdated(fn (Get $get, Set $set) => static::recalculateTotalVotes($get, $set))
+                            ->extraInputAttributes(['inputmode' => 'numeric', 'pattern' => '[0-9]*'])
+                            ->required(),
+                    ])
+                    ->columns(['default' => 1, 'sm' => 3])
+                    ->defaultItems(0)
+                    ->addActionLabel('Add another rival')
+                    ->live()
+                    ->afterStateUpdated(fn (Get $get, Set $set) => static::recalculateTotalVotes($get, $set))
                     ->columnSpanFull();
             } else {
                 $resultsFields[] = Repeater::make('other_aspirants')
@@ -685,6 +735,14 @@ class VoteTallyResource extends Resource
                 ->sortable();
         }
 
+        if (DbSchema::hasColumn('vote_tallies', 'ward_id')) {
+            $columns[] = Tables\Columns\TextColumn::make('ward.name')
+                ->label('Ward')
+                ->placeholder('—')
+                ->searchable()
+                ->sortable();
+        }
+
         if (DbSchema::hasColumn('vote_tallies', 'constituency_id')) {
             $columns[] = Tables\Columns\TextColumn::make('constituency_id')
                 ->label('Constituency')
@@ -702,7 +760,8 @@ class VoteTallyResource extends Resource
                     }
 
                     return '—';
-                });
+                })
+                ->searchable(query: fn (Builder $q, string $search): Builder => $q->whereHas('ward.constituency', fn (Builder $c) => $c->where('name', 'like', '%'.$search.'%')));
         }
 
         if (DbSchema::hasColumn('vote_tallies', 'total_valid_votes')) {
@@ -730,24 +789,37 @@ class VoteTallyResource extends Resource
         }
 
         if (DbSchema::hasColumn('vote_tallies', 'other_aspirants')) {
-            $columns[] = Tables\Columns\TextColumn::make('other_aspirants')
-                ->label('Other Aspirants Votes')
-                ->formatStateUsing(function ($state): string {
-                    $rows = VoteTally::normalizeOtherAspirantsInput($state);
-                    if ($rows === []) {
-                        return '—';
-                    }
+            // Highest rivals first, three at a time; "Show more" opens the rest, and Review shows everyone.
+            $columns[] = Tables\Columns\TextColumn::make('rivals')
+                ->label('Rival aspirants (votes)')
+                ->state(fn (Model $record): array => $record instanceof VoteTally
+                    ? array_map(
+                        fn (array $r): string => $r['aspirant_name'].(filled($r['party']) ? ' ('.$r['party'].')' : '').' — '.number_format($r['votes']),
+                        $record->othersRows()
+                    )
+                    : [])
+                ->placeholder('—')
+                ->listWithLineBreaks()
+                ->limitList(3)
+                ->expandableLimitedList();
 
-                    return collect($rows)
-                        ->map(function (array $row): string {
-                            $partyPart = filled($row['party'] ?? null) ? ' (' . e((string) $row['party']) . ')' : '';
+            $columns[] = Tables\Columns\TextColumn::make('rivals_total')
+                ->label('Rivals total')
+                ->state(fn (Model $record): int => $record instanceof VoteTally ? $record->othersTotal() : 0)
+                ->numeric()
+                ->alignEnd();
 
-                            return e((string) ($row['aspirant_name'] ?? 'Aspirant')) . $partyPart . ': ' . number_format((int) ($row['votes'] ?? 0));
-                        })
-                        ->implode(', ');
-                })
-                ->html()
-                ->wrap();
+            $columns[] = Tables\Columns\IconColumn::make('checks')
+                ->label('Checks')
+                ->state(fn (Model $record): bool => $record instanceof VoteTally && $record->checkFlags() === [])
+                ->boolean()
+                ->trueIcon('heroicon-o-check-circle')
+                ->falseIcon('heroicon-o-exclamation-triangle')
+                ->trueColor('success')
+                ->falseColor('warning')
+                ->tooltip(fn (Model $record): ?string => $record instanceof VoteTally && $record->checkFlags() !== []
+                    ? implode("\n", $record->checkFlags())
+                    : 'Nothing to flag');
         }
 
         if (DbSchema::hasColumn('vote_tallies', 'spoilt_votes')) {
@@ -759,11 +831,13 @@ class VoteTallyResource extends Resource
         }
 
         if (DbSchema::hasColumn('vote_tallies', 'form_photo_path')) {
-            $columns[] = Tables\Columns\TextColumn::make('form_photo_path')
-                ->label('Statutory Form File')
-                ->formatStateUsing(fn (?string $state) => filled($state) ? basename($state) : '—')
-                ->url(fn (?string $state, Model $record) => filled($state) ? route('tally-forms.show', $record->getKey()) : null, shouldOpenInNewTab: true);
+            // Thumbnail of the uploaded form. Hover for a larger view beside the aspirants' figures; click to open or download.
+            $columns[] = Tables\Columns\ViewColumn::make('form_photo_path')
+                ->label('Statutory Form')
+                ->view('filament.tables.tally-form-thumb');
         }
+
+        $filters = array_merge($filters, \App\Support\AreaTable::filters(false));
 
         if ($hasVerifiedCol) {
             $columns[] = Tables\Columns\IconColumn::make('is_verified')
@@ -829,9 +903,63 @@ class VoteTallyResource extends Resource
                 });
         }
 
+        $recordActions[] = Action::make('review')
+            ->label('Review')
+            ->icon('heroicon-o-eye')
+            ->color('info')
+            ->slideOver()
+            ->modalWidth(\Filament\Support\Enums\Width::SevenExtraLarge)
+            ->modalHeading(fn (Model $record): string => 'Review: '.($record->getAttribute('polling_station_name') ?: 'Tally #'.$record->getKey()))
+            ->modalContent(fn (Model $record) => view('filament.tally-review', ['tally' => $record]))
+            ->modalCancelActionLabel('Close')
+            ->modalSubmitActionLabel('Verify this tally')
+            ->modalSubmitAction(fn (Action $action, Model $record) => $hasVerifiedCol && $canManage && ! (bool) $record->getAttribute('is_verified') ? $action : false)
+            ->action(function (Model $record) use ($hasVerifiedCol, $canManage): void {
+                abort_unless($hasVerifiedCol && $canManage, 403);
+                $record->update(static::verificationPayload(true, self::currentUser()));
+                Notification::make()->title('Vote tally verified')->success()->send();
+            });
+
+        if ($hasVerifiedCol && $canManage) {
+            $toolbarActions[] = BulkAction::make('verifySelected')
+                ->label('Verify selected')
+                ->icon('heroicon-o-check-badge')
+                ->color('success')
+                ->requiresConfirmation()
+                ->modalHeading('Verify selected vote tallies')
+                ->modalDescription('Tallies with a warning (votes above registered voters, or no form uploaded) are skipped, so you can check them one by one with Review.')
+                ->deselectRecordsAfterCompletion()
+                ->action(function (Collection $records): void {
+                    $actor = self::currentUser();
+                    $done = 0;
+                    $skipped = 0;
+                    foreach ($records as $record) {
+                        if ($record->getAttribute('is_verified')) {
+                            continue;
+                        }
+                        if ($record instanceof VoteTally && $record->checkFlags() !== []) {
+                            $skipped++;
+
+                            continue;
+                        }
+                        $record->update(static::verificationPayload(true, $actor));
+                        $done++;
+                    }
+
+                    Notification::make()
+                        ->title("Verified {$done} tally(ies)".($skipped ? ", skipped {$skipped} with a warning" : ''))
+                        ->success()
+                        ->send();
+                });
+        }
+
         $recordActions[] = EditAction::make();
 
         return $table
+            ->defaultSort(fn (Builder $query): Builder => $query->orderBy('ward_id')->orderBy('polling_station_code')->orderBy('polling_station_name'))
+            ->striped()
+            ->paginated([10, 25, 50, 100])
+            ->defaultPaginationPageOption(25)
             ->columns($columns)
             ->filters($filters)
             ->recordActions($recordActions)

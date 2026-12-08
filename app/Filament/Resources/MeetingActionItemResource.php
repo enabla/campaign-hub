@@ -172,13 +172,7 @@ class MeetingActionItemResource extends Resource
                     ->limit(30)
                     ->toggleable(),
 
-                TextColumn::make('ward.name')
-                    ->label('Ward')
-                    ->sortable(),
-
-                TextColumn::make('village.name')
-                    ->label('Village')
-                    ->placeholder('—'),
+                ...\App\Support\AreaTable::columns(),
 
                 TextColumn::make('assignee.name')
                     ->label('Assigned To')
@@ -224,9 +218,7 @@ class MeetingActionItemResource extends Resource
                 SelectFilter::make('priority')
                     ->options(MeetingActionItem::PRIORITIES),
 
-                SelectFilter::make('ward_id')
-                    ->label('Ward')
-                    ->relationship('ward', 'name'),
+                ...\App\Support\AreaTable::filters(),
 
                 Filter::make('mine')
                     ->label('Assigned to me')

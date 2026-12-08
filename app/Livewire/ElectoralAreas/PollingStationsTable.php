@@ -36,6 +36,16 @@ class PollingStationsTable extends BaseAreaTable
                     ->label('Code')
                     ->placeholder('—')
                     ->searchable(),
+                TextColumn::make('stream_number')
+                    ->label('Stream')
+                    ->placeholder('—')
+                    ->toggleable()
+                    ->sortable(),
+                TextColumn::make('reg_centre_name')
+                    ->label('Registration Centre')
+                    ->placeholder('—')
+                    ->toggleable(isToggledHiddenByDefault: true)
+                    ->searchable(),
                 TextColumn::make('ward.name')
                     ->label('Ward')
                     ->searchable()

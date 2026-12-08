@@ -127,6 +127,44 @@ class VoteTally extends Model
         return $total;
     }
 
+    /** Rivals sorted by votes, highest first: list of [aspirant_name, party, votes]. */
+    public function othersRows(): array
+    {
+        $rows = static::normalizeOtherAspirantsInput($this->other_aspirants);
+        usort($rows, fn (array $a, array $b): int => $b['votes'] <=> $a['votes']);
+
+        return $rows;
+    }
+
+    public function othersTotal(): int
+    {
+        return static::sumOtherAspirantsVotes($this->other_aspirants);
+    }
+
+    /**
+     * Things a verifier should look at before confirming this tally.
+     *
+     * @return list<string>
+     */
+    public function checkFlags(): array
+    {
+        $flags = [];
+        $cast = (int) ($this->total_votes_cast ?: ($this->computeTotalsFromAttributes()['total_votes_cast']));
+        $registered = (int) ($this->registered_voters ?? 0);
+
+        if ($registered > 0 && $cast > $registered) {
+            $flags[] = 'Votes cast ('.number_format($cast).') are more than registered voters ('.number_format($registered).')';
+        }
+        if (blank($this->form_photo_path ?? null)) {
+            $flags[] = 'No statutory form uploaded';
+        }
+        if ($this->othersRows() === []) {
+            $flags[] = 'No rival votes entered';
+        }
+
+        return $flags;
+    }
+
     public function computeTotalsFromAttributes(): array
     {
         $ourVotes = max(0, (int) ($this->votes_count ?? 0));

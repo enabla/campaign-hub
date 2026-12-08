@@ -191,13 +191,13 @@ class CampaignMeetingResource extends Resource
             ->defaultSort('meeting_date', 'desc')
             ->columns([
                 Tables\Columns\TextColumn::make('title')->searchable()->sortable(),
-                Tables\Columns\TextColumn::make('meeting_type')->label('Type')->badge(),
-                Tables\Columns\TextColumn::make('ward.name')->label('Ward'),
-                Tables\Columns\TextColumn::make('village.name')->label('Village'),
+                Tables\Columns\TextColumn::make('meeting_type')->label('Type')->badge()->sortable(),
+                ...\App\Support\AreaTable::columns(),
                 Tables\Columns\TextColumn::make('meeting_date')->dateTime('M d, Y H:i')->sortable(),
-                Tables\Columns\TextColumn::make('status')->badge(),
+                Tables\Columns\TextColumn::make('status')->badge()->sortable(),
                 Tables\Columns\TextColumn::make('action_items_count')->counts('actionItems')->label('Todos'),
             ])
+            ->filters(\App\Support\AreaTable::filters())
             ->recordActions([
                 EditAction::make(),
             ]);

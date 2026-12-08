@@ -46,6 +46,17 @@ trait PreparesTallyData
             }
         }
 
+        // Our aspirant's name and party come from the campaign settings (or the saved tally), never from a non-HQ browser.
+        if (! $isHqUser) {
+            $setting = Schema::hasTable('campaign_settings') ? \App\Models\CampaignSetting::current() : null;
+            if (Schema::hasColumn($table, 'candidate_name')) {
+                $data['candidate_name'] = $existing?->candidate_name ?: ($setting?->candidate_name ?: ($data['candidate_name'] ?? null));
+            }
+            if (Schema::hasColumn($table, 'party_or_label')) {
+                $data['party_or_label'] = $existing?->party_or_label ?: ($setting?->party_name ?: ($data['party_or_label'] ?? null));
+            }
+        }
+
         // Verification and authorship are only changed by their own controlled actions.
         unset($data['is_verified'], $data['verified_by'], $data['verified_at']);
         if ($existing) {
@@ -64,15 +75,10 @@ trait PreparesTallyData
                 ];
             }
 
-            // Keep rows for competitors that are no longer in the active list.
-            if ($existing) {
-                foreach (VoteTally::normalizeOtherAspirantsInput($existing->other_aspirants) as $old) {
-                    $known = collect($rows)->contains(
-                        fn (array $r): bool => static::sameCompetitor($r, $old)
-                    );
-                    if (! $known) {
-                        $rows[] = $old;
-                    }
+            // Rivals the agent saw on the form but who are not in HQ's list (shown and editable on the form).
+            foreach (VoteTally::normalizeOtherAspirantsInput($data['unlisted_aspirants'] ?? []) as $extra) {
+                if (! collect($rows)->contains(fn (array $r): bool => static::sameName($r, $extra))) {
+                    $rows[] = $extra;
                 }
             }
 
@@ -80,7 +86,7 @@ trait PreparesTallyData
         } elseif (isset($data['other_aspirants'])) {
             $data['other_aspirants'] = VoteTally::normalizeOtherAspirantsInput($data['other_aspirants']);
         }
-        unset($data['competitor_votes_map']);
+        unset($data['competitor_votes_map'], $data['unlisted_aspirants']);
 
         // Totals are always calculated here.
         $ourVotes = max(0, (int) ($data['votes_count'] ?? $existing?->votes_count ?? 0));
@@ -96,6 +102,11 @@ trait PreparesTallyData
         }
 
         return $data;
+    }
+
+    protected static function sameName(array $a, array $b): bool
+    {
+        return mb_strtolower(trim((string) ($a['aspirant_name'] ?? ''))) === mb_strtolower(trim((string) ($b['aspirant_name'] ?? '')));
     }
 
     protected static function sameCompetitor(array $a, array $b): bool

@@ -32,11 +32,19 @@
         @php
             $initialWardId = (string) old('ward_id', '');
             $initialVillageId = (string) old('village_id', '');
+            $initialConstituencyId = (string) ($wards->firstWhere('id', (int) old('ward_id', 0))?->constituency_id ?? '');
             $initialSectorId = (string) old('sector_id', '');
         @endphp
 
         <form method="POST" action="{{ route('share-views.store') }}" x-data="{
                       wardId: '{{ $initialWardId }}',
+                      constituencyId: '{{ $initialConstituencyId }}',
+                      constituencies: @js($constituencies),
+                      allWards: @js($wardList),
+                      get currentWards() {
+                          if (this.constituencies.length <= 1) { return this.allWards; }
+                          return this.constituencyId ? this.allWards.filter(w => w.constituency_id === this.constituencyId) : [];
+                      },
                       villageId: '{{ $initialVillageId }}',
                       sectorId: '{{ $initialSectorId }}',
                       villagesByWard: @js($villagesByWard),
@@ -53,16 +61,31 @@
             </div>
 
             <div class="grid gap-6 sm:grid-cols-2">
+                <div x-show="constituencies.length > 1" x-cloak>
+                    <label for="constituency_pick" class="block text-sm font-semibold text-stone-800">
+                        {{ app()->getLocale() === 'sw' ? 'Jimbo *' : 'Constituency *' }}
+                    </label>
+                    {{-- No name attribute: this only narrows the ward list and is not submitted. --}}
+                    <select id="constituency_pick" x-model="constituencyId" @change="wardId = ''; villageId = ''"
+                        class="mt-1.5 block w-full rounded-lg border border-stone-300 bg-white px-3 py-2.5 text-sm">
+                        <option value="">{{ app()->getLocale() === 'sw' ? 'Chagua Jimbo...' : 'Select Constituency...' }}</option>
+                        <template x-for="c in constituencies" :key="c.id">
+                            <option :value="c.id" x-text="c.name" :selected="c.id === constituencyId"></option>
+                        </template>
+                    </select>
+                </div>
+
                 <div>
                     <label for="ward_id" class="block text-sm font-semibold text-stone-800">
                         {{ app()->getLocale() === 'sw' ? 'Wadi *' : 'Ward *' }}
                     </label>
                     <select id="ward_id" name="ward_id" x-model="wardId" @change="villageId = ''" required
+                        :disabled="constituencies.length > 1 && !constituencyId"
                         class="mt-1.5 block w-full rounded-lg border border-stone-300 bg-white px-3 py-2.5 text-sm">
                         <option value="">{{ app()->getLocale() === 'sw' ? 'Chagua Wadi...' : 'Select Ward...' }}</option>
-                        @foreach ($wards as $ward)
-                            <option value="{{ $ward->id }}">{{ $ward->name }}</option>
-                        @endforeach
+                        <template x-for="w in currentWards" :key="w.id">
+                            <option :value="w.id" x-text="w.name" :selected="w.id === wardId"></option>
+                        </template>
                     </select>
                 </div>
 

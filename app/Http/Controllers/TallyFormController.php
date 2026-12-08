@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Filament\Resources\VoteTallyResource;
 use App\Models\User;
 use Filament\Facades\Filament;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -13,7 +14,7 @@ class TallyFormController extends Controller
     /**
      * Serves a Form 34A / 38A scan only to users who may see that tally.
      */
-    public function show(int $tally): Response
+    public function show(Request $request, int $tally): Response
     {
         Filament::setCurrentPanel(Filament::getPanel('admin'));
 
@@ -27,6 +28,13 @@ class TallyFormController extends Controller
         /** @var \Illuminate\Filesystem\FilesystemAdapter $disk */
         $disk = Storage::disk(config('filament.default_filesystem_disk', 'local'));
         abort_unless($disk->exists($record->form_photo_path), 404);
+
+        if ($request->boolean('download')) {
+            return $disk->download($record->form_photo_path, basename($record->form_photo_path), [
+                'X-Content-Type-Options' => 'nosniff',
+                'Cache-Control' => 'private, no-store',
+            ]);
+        }
 
         return $disk->response($record->form_photo_path, null, [
             'X-Content-Type-Options' => 'nosniff',

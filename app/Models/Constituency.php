@@ -8,7 +8,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Constituency extends Model
 {
-    protected $fillable = ['county_id', 'name', 'registered_voters', 'chief_campaigner_id'];
+    protected $fillable = ['county_id', 'name', 'code', 'registered_voters', 'chief_campaigner_id'];
 
     public function chiefCampaigner(): BelongsTo
     {

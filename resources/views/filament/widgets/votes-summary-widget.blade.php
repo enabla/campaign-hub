@@ -1,6 +1,7 @@
 @php $m = $this->getMetrics(); @endphp
 
 <x-filament-widgets::widget>
+    <div wire:poll.5s.visible>
     <style>
         .ch-votes-card {
             background: #ffffff;
@@ -186,5 +187,8 @@
                 <p class="ch-metric-value">{{ number_format($m['stations']) }}</p>
             </div>
         </div>
+
+        <x-aspirant-bars :standings="$this->getStandings()" :live="true" style="margin-top:20px;padding-top:16px;border-top:1px solid rgba(127,127,127,.2);" />
+    </div>
     </div>
 </x-filament-widgets::widget>

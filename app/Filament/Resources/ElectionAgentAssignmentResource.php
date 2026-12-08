@@ -73,6 +73,44 @@ class ElectionAgentAssignmentResource extends Resource
             || CampaignTeamAccess::isChiefCampaigner(self::currentUser());
     }
 
+    /**
+     * V10: when an existing user is picked, pre-fill the deployment fields with
+     * what they had as an agent before (latest assignment), or with the area
+     * saved on their account. Everything stays editable until the form is saved.
+     */
+    public static function prefillFromUser(Set $set, mixed $userId, ?string $seat): void
+    {
+        if (blank($userId)) {
+            return;
+        }
+
+        $user = User::query()->find($userId);
+        if (! $user) {
+            return;
+        }
+
+        $last = ElectionAgentAssignment::query()
+            ->where('user_id', $user->getKey())
+            ->latest('id')
+            ->first();
+
+        $fields = ['county_id', 'constituency_id', 'ward_id', 'village_id', 'polling_station_name', 'polling_station_code', 'tallying_centre_name'];
+        foreach ($fields as $field) {
+            $value = $last?->getAttribute($field);
+            if (blank($value)) {
+                $value = $user->getAttribute($field);
+            }
+            if (filled($value)) {
+                $set($field, $value);
+            }
+        }
+
+        if ($last && filled($last->agent_level)) {
+            $set('agent_level', $last->agent_level);
+            $set('statutory_form_code', VoteTallyResource::formCodeForSeatAndLevel($seat, (string) $last->agent_level));
+        }
+    }
+
     public static function form(Schema $schema): Schema
     {
         $setting = class_exists(CampaignSetting::class) && DbSchema::hasTable('campaign_settings')
@@ -116,6 +154,12 @@ class ElectionAgentAssignmentResource extends Resource
                             })
                             ->all())
                         ->default(fn () => request()->integer('user_id') ?: null)
+                        ->live()
+                        ->afterStateUpdated(function (Set $set, mixed $state, ?ElectionAgentAssignment $record) use ($seat): void {
+                            if ($record === null) {
+                                static::prefillFromUser($set, $state, $seat);
+                            }
+                        })
                         ->searchable()
                         ->preload()
                         ->visible(fn (Get $get, ?ElectionAgentAssignment $record): bool => $record !== null || !                    (bool) $get('create_new_agent_user'))
@@ -162,12 +206,8 @@ class ElectionAgentAssignmentResource extends Resource
                         ->options(ElectionAgentAssignment::AGENT_LEVELS)
                         ->default('polling_station')
                         ->live()
-                        ->afterStateUpdated(function (Set $set, ?string $state) use ($formPrefix): void {
-                            $set('statutory_form_code', match ($state) {
-                                'constituency' => "Form {$formPrefix}B",
-                                'county' => "Form {$formPrefix}C",
-                                default => "Form {$formPrefix}A",
-                            });
+                        ->afterStateUpdated(function (Set $set, ?string $state) use ($seat): void {
+                            $set('statutory_form_code', VoteTallyResource::formCodeForSeatAndLevel($seat, (string) $state));
                         })
                         ->required(),
 

@@ -2,6 +2,8 @@
 
 namespace App\Filament\Resources;
 
+use App\Support\DelegateOptions;
+use App\Support\WardPicker;
 use App\Filament\Resources\CampaignMeetingResource\Pages;
 use App\Models\CampaignMeeting;
 use App\Models\InterestGroup;
@@ -17,6 +19,7 @@ use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\RichEditor;
 use Filament\Forms\Components\Select;
+use Filament\Forms\Components\Toggle;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Resources\Resource;
@@ -71,9 +74,11 @@ class CampaignMeetingResource extends Resource
                     DateTimePicker::make('meeting_date')->required(),
                     TextInput::make('venue'),
                     TextInput::make('estimated_attendance')->numeric(),
+                    WardPicker::constituencyField(),
                     Select::make('ward_id')
                         ->label('Ward')
-                        ->options(Ward::orderBy('sort_order')->pluck('name', 'id'))
+                        ->options(fn (Get $get) => WardPicker::wardOptionsFor($get))
+                        ->searchable()
                         ->required()
                         ->live()
                         ->afterStateUpdated(function (Set $set) {
@@ -85,7 +90,8 @@ class CampaignMeetingResource extends Resource
                         ->options(fn (Get $get) => Village::where('ward_id', $get('ward_id'))
                             ->orderBy('sort_order')
                             ->pluck('name', 'id'))
-                        ->searchable(),
+                        ->searchable()
+                        ->live(),
                     Select::make('interest_group_id')
                         ->label('Interest Group')
                         ->options(fn (Get $get) => InterestGroup::query()
@@ -115,9 +121,23 @@ class CampaignMeetingResource extends Resource
                         ->maxSize(5120),
                 ]),
 
+            Section::make('Follow-Up')
+                ->columnSpanFull()
+                ->schema([
+                    Toggle::make('has_follow_up')
+                        ->label('Was there any follow-up or commitment from this meeting?')
+                        ->helperText('Switch on to add follow-up action items. They also appear under Meeting Action Items, where they are tracked.')
+                        ->live()
+                        ->dehydrated(false)
+                        ->afterStateHydrated(function (Toggle $component, mixed $record): void {
+                            $component->state($record instanceof CampaignMeeting && $record->actionItems()->exists());
+                        }),
+                ]),
+
             Section::make('Follow-Up Action Items')
                 ->description('Add follow-up action items or pledges that were agreed upon during this meeting. These will be assigned to campaigners for follow-up.')
                 ->columnSpanFull()
+                ->visible(fn (Get $get): bool => (bool) $get('has_follow_up'))
                 ->schema([
                     Repeater::make('actionItems')
                         ->relationship()
@@ -141,7 +161,8 @@ class CampaignMeetingResource extends Resource
                             DatePicker::make('due_date'),
                             Select::make('assigned_to')
                                 ->label('Assigned To')
-                                ->options(User::where('is_active', true)->orderBy('name')->pluck('name', 'id'))
+                                ->helperText('HQ staff, and campaigners of this constituency, ward or village.')
+                                ->options(fn (Get $get): array => DelegateOptions::forArea($get('../../ward_id'), $get('../../village_id'), $get('assigned_to')))
                                 ->searchable(),
                             Textarea::make('details')->columnSpanFull()->rows(2),
                         ])

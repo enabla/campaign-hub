@@ -276,12 +276,12 @@
         $wardOptions = $this->getWardOptions();
     @endphp
 
-    <div class="ch-report-wrap" wire:poll.15s.visible>
+    <div class="ch-report-wrap" wire:poll.5s.visible>
         <div class="ch-report-toolbar">
             <div>
                 <h2 class="ch-report-title">Votes Report</h2>
                 <p class="ch-report-subtitle">
-                    Station-level vote aggregation &bull; Auto-refreshes every 15s while visible
+                    Station-level vote aggregation &bull; Auto-refreshes every 5s while visible
                 </p>
             </div>
             <div class="ch-report-actions">
@@ -349,6 +349,10 @@
                 </p>
                 <p class="ch-kpi-meta">Marked as verified</p>
             </div>
+        </div>
+
+        <div class="ch-panel">
+            <x-aspirant-bars :standings="$this->getAspirantBars()" title="Live Votes by Aspirant" :live="true" />
         </div>
 
         <div class="ch-panel">

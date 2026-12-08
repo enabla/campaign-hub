@@ -44,6 +44,13 @@ class HqVoteTallyBreakdownPage extends Page
         return in_array($seat, CampaignSetting::COUNTY_LEVEL_SEATS ?? ['president', 'governor', 'senator', 'women_rep', 'woman_rep'], true);
     }
 
+    public function getStationFormLabel(): string
+    {
+        $seat = Schema::hasTable('campaign_settings') ? CampaignSetting::current()->elective_seat : null;
+
+        return \App\Filament\Resources\VoteTallyResource::statutoryFormForSeat($seat);
+    }
+
     public function isCountyLevelSeat(): bool
     {
         return static::isCountyLevelSeatStatic();
@@ -87,6 +94,8 @@ class HqVoteTallyBreakdownPage extends Page
             $filePath = $tally->form_photo_path ?? null;
 
             return [
+                'id' => $tally->getKey(),
+                'detail_url' => HqTallyDetailPage::getUrl(['tally' => $tally->getKey()]),
                 'station_name' => (string) ($tally->polling_station_name ?? '—'),
                 'iebc_code' => (string) ($tally->polling_station_code ?? '—'),
                 'constituency' => $constituencyName,

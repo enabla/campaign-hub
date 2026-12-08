@@ -201,11 +201,11 @@ it('updates agent level fields and statutory form code reactively and clears dow
     expect(ElectionAgentAssignmentResource::canAccess())->toBeTrue();
 
     Livewire::test(CreateElectionAgentAssignment::class)
-        ->assertSet('data.statutory_form_code', 'Form 38A')
+        ->assertSet('data.statutory_form_code', 'Form 37A')
         ->set('data.agent_level', 'constituency')
-        ->assertSet('data.statutory_form_code', 'Form 38B')
+        ->assertSet('data.statutory_form_code', 'Form 37B')
         ->set('data.agent_level', 'county')
-        ->assertSet('data.statutory_form_code', 'Form 38C')
+        ->assertSet('data.statutory_form_code', 'Form 37C')
         ->fillForm([
             'county_id' => $countyA->id,
             'constituency_id' => $constituencyA->id,

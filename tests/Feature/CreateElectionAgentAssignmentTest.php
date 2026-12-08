@@ -18,16 +18,21 @@ use Illuminate\Support\Facades\Storage;
 it('maps elective seats and agent levels to accurate statutory IEBC form codes', function () {
     expect(VoteTallyResource::formPrefixForSeat('president'))->toBe('34')
         ->and(VoteTallyResource::formPrefixForSeat('mp'))->toBe('35')
-        ->and(VoteTallyResource::formPrefixForSeat('senator'))->toBe('36')
-        ->and(VoteTallyResource::formPrefixForSeat('women_rep'))->toBe('37')
-        ->and(VoteTallyResource::formPrefixForSeat('woman_rep'))->toBe('37')
-        ->and(VoteTallyResource::formPrefixForSeat('governor'))->toBe('38')
-        ->and(VoteTallyResource::formPrefixForSeat('mca'))->toBe('39')
+        ->and(VoteTallyResource::formPrefixForSeat('senator'))->toBe('38')
+        ->and(VoteTallyResource::formPrefixForSeat('women_rep'))->toBe('39')
+        ->and(VoteTallyResource::formPrefixForSeat('woman_rep'))->toBe('39')
+        ->and(VoteTallyResource::formPrefixForSeat('governor'))->toBe('37')
+        ->and(VoteTallyResource::formPrefixForSeat('mca'))->toBe('36')
         ->and(VoteTallyResource::formPrefixForSeat('unknown'))->toBe('34')
-        ->and(VoteTallyResource::formCodeForSeatAndLevel('governor', 'polling_station'))->toBe('Form 38A')
-        ->and(VoteTallyResource::formCodeForSeatAndLevel('governor', 'constituency'))->toBe('Form 38B')
+        ->and(VoteTallyResource::formCodeForSeatAndLevel('governor', 'polling_station'))->toBe('Form 37A')
+        ->and(VoteTallyResource::formCodeForSeatAndLevel('governor', 'constituency'))->toBe('Form 37B')
         ->and(VoteTallyResource::formCodeForSeatAndLevel('mp', 'polling_station'))->toBe('Form 35A')
-        ->and(VoteTallyResource::formCodeForSeatAndLevel('mp', 'constituency'))->toBe('Form 35B');
+        ->and(VoteTallyResource::formCodeForSeatAndLevel('mp', 'constituency'))->toBe('Form 35B')
+        ->and(VoteTallyResource::formCodeForSeatAndLevel('governor', 'county'))->toBe('Form 37C')
+        ->and(VoteTallyResource::formCodeForSeatAndLevel('senator', 'polling_station'))->toBe('Form 38A')
+        ->and(VoteTallyResource::formCodeForSeatAndLevel('women_rep', 'constituency'))->toBe('Form 39B')
+        ->and(VoteTallyResource::formCodeForSeatAndLevel('mca', 'polling_station'))->toBe('Form 36A')
+        ->and(VoteTallyResource::formCodeForSeatAndLevel('president', 'county'))->toBe('Form 34C');
 });
 
 it('creates a new user account, records registrar, and sets submitted_at when form upload exists', function () {
@@ -193,5 +198,5 @@ it('updates statutory_form_code reactively when agent_level changes for the acti
         ->fillForm(['agent_level' => 'constituency'])
         ->assertSet('data.statutory_form_code', 'Form 35B')
         ->fillForm(['agent_level' => 'county'])
-        ->assertSet('data.statutory_form_code', 'Form 35C');
+        ->assertSet('data.statutory_form_code', 'Form 35B');
 });

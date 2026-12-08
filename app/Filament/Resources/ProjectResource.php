@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources;
 
+use App\Support\WardPicker;
 use App\Filament\Resources\ProjectResource\Pages;
 use App\Models\Project;
 use App\Models\Sector;
@@ -56,9 +57,11 @@ class ProjectResource extends Resource
                         ->options(Sector::orderBy('sort_order')->pluck('title_en', 'id'))
                         ->required()
                         ->searchable(),
+                    WardPicker::constituencyField(),
                     Select::make('ward_id')
                         ->label('Ward')
-                        ->options(Ward::orderBy('sort_order')->pluck('name', 'id'))
+                        ->options(fn (Get $get) => WardPicker::wardOptionsFor($get))
+                        ->searchable()
                         ->required()
                         ->live()
                         ->afterStateUpdated(fn (Set $set) => $set('village_id', null)),

@@ -24,6 +24,19 @@ class VotesSummaryWidget extends Widget
 
         return VoteAccess::canManage($user);
     }
+    /** Every aspirant with their votes, for the live bars under the summary. */
+    public function getStandings(): array
+    {
+        $tallies = VoteTally::query()
+            ->when(
+                \Illuminate\Support\Facades\Schema::hasColumn('vote_tallies', 'tally_level'),
+                fn ($q) => $q->where(fn ($w) => $w->whereNull('tally_level')->orWhere('tally_level', 'polling_station'))
+            )
+            ->get();
+
+        return \App\Support\AspirantStandings::fromTallies($tallies);
+    }
+
     public function getMetrics(): array
     {
         $tallyingNotBegan = 'Tallying has not yet begun. Please check back later.';

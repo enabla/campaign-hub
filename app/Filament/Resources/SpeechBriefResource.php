@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources;
 
+use App\Support\WardPicker;
 use App\Filament\Resources\SpeechBriefResource\Pages;
 use App\Models\SpeechBrief;
 use App\Models\User;
@@ -201,6 +202,7 @@ class SpeechBriefResource extends Resource
             Section::make('Speech Brief Details')
                 ->columns(2)
                 ->schema([
+                    WardPicker::constituencyField(static::lockedDefaultWardId(), fn (): bool => static::wardLocked()),
                     static::wardSelectField(),
 
                     static::villageSelectField(),
@@ -286,6 +288,7 @@ class SpeechBriefResource extends Resource
                     ->icon(Heroicon::OutlinedSparkles)
                     ->color('success')
                     ->form([
+                        WardPicker::constituencyField(static::lockedDefaultWardId(), fn (): bool => static::wardLocked()),
                         static::wardSelectField(),
 
                         static::villageSelectField(),
@@ -363,24 +366,33 @@ class SpeechBriefResource extends Resource
         ];
     }
 
+    /** True when a non-HQ user may only use their own single ward. */
+    protected static function wardLocked(): bool
+    {
+        $user = Auth::user();
+        if (! $user instanceof User || $user->isExecutive()) {
+            return false;
+        }
+
+        return count($user->accessibleWardIds() ?? []) <= 1;
+    }
+
+    protected static function lockedDefaultWardId(): ?int
+    {
+        $user = Auth::user();
+        if (! $user instanceof User || $user->isExecutive()) {
+            return null;
+        }
+        $ids = $user->accessibleWardIds() ?? [];
+
+        return count($ids) === 1 ? (int) $ids[0] : ($user->ward_id ? (int) $user->ward_id : null);
+    }
+
     protected static function wardSelectField(): Select
     {
         return Select::make('ward_id')
             ->label('Ward')
-            ->relationship(
-                name: 'ward',
-                titleAttribute: 'name',
-                modifyQueryUsing: function (Builder $query): Builder {
-                    /** @var User|null $user */
-                    $user = Auth::user();
-                    if ($user instanceof User && ! $user->isExecutive()) {
-                        $wardIds = $user->accessibleWardIds() ?? [];
-                        $query->whereIn('id', $wardIds !== [] ? $wardIds : [0]);
-                    }
-
-                    return $query;
-                }
-            )
+            ->options(fn (Get $get) => WardPicker::wardOptionsFor($get))
             ->default(function (): ?int {
                 /** @var User|null $user */
                 $user = Auth::user();

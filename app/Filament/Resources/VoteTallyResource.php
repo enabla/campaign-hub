@@ -72,25 +72,35 @@ class VoteTallyResource extends Resource
         return VoteAccess::canEnterVotes($user) || CampaignRoleScope::isElectionAgent($user);
     }
 
+    /**
+     * IEBC statutory form series per elective seat:
+     * 34 President, 35 MP, 36 MCA, 37 Governor, 38 Senator, 39 Woman Representative.
+     */
     public static function formPrefixForSeat(?string $seat): string
     {
         return match ($seat) {
             'president' => '34',
             'mp' => '35',
-            'senator' => '36',
-            'women_rep', 'woman_rep' => '37',
-            'governor' => '38',
-            'mca' => '39',
+            'mca' => '36',
+            'governor' => '37',
+            'senator' => '38',
+            'women_rep', 'woman_rep' => '39',
             default => '34',
         };
     }
 
+    /**
+     * A = polling station, B = constituency (ward for MCA) collation,
+     * C = county / national declaration (only president, governor, senator, woman rep).
+     */
     public static function formCodeForSeatAndLevel(?string $seat, string $level = 'polling_station'): string
     {
         $prefix = static::formPrefixForSeat($seat);
+        $hasCountyForm = in_array($seat, ['president', 'governor', 'senator', 'women_rep', 'woman_rep'], true);
 
         return match ($level) {
-            'constituency', 'county' => "Form {$prefix}B",
+            'constituency' => "Form {$prefix}B",
+            'county' => $hasCountyForm ? "Form {$prefix}C" : "Form {$prefix}B",
             default => "Form {$prefix}A",
         };
     }
@@ -102,30 +112,28 @@ class VoteTallyResource extends Resource
 
     public static function levelOptionsForSeat(?string $seat): array
     {
-        $prefix = static::formPrefixForSeat($seat);
+        $a = static::formCodeForSeatAndLevel($seat, 'polling_station');
+        $b = static::formCodeForSeatAndLevel($seat, 'constituency');
+        $c = static::formCodeForSeatAndLevel($seat, 'county');
 
         return match ($seat) {
             'president' => [
-                'polling_station' => "Polling Station (Form {$prefix}A)",
-                'constituency' => "Constituency Tally (Form {$prefix}B)",
-                'county' => "County Aggregation (Form {$prefix}B)",
+                'polling_station' => "Polling Station ({$a})",
+                'constituency' => "Constituency Tally ({$b})",
+                'county' => "National Declaration ({$c})",
             ],
             'governor', 'senator', 'women_rep', 'woman_rep' => [
-                'polling_station' => "Polling Station (Form {$prefix}A)",
-                'constituency' => "Constituency Tally (Form {$prefix}B)",
-                'county' => "Whole County Summary (Form {$prefix}B)",
-            ],
-            'mp' => [
-                'polling_station' => "Polling Station (Form {$prefix}A)",
-                'constituency' => "Constituency Tally (Form {$prefix}B)",
+                'polling_station' => "Polling Station ({$a})",
+                'constituency' => "Constituency Tally ({$b})",
+                'county' => "County Declaration ({$c})",
             ],
             'mca' => [
-                'polling_station' => "Polling Station (Form {$prefix}A)",
-                'constituency' => "Ward / Tallying Centre Summary (Form {$prefix}B)",
+                'polling_station' => "Polling Station ({$a})",
+                'constituency' => "Ward Collation ({$b})",
             ],
             default => [
-                'polling_station' => "Polling Station (Form {$prefix}A)",
-                'constituency' => "Constituency Tally (Form {$prefix}B)",
+                'polling_station' => "Polling Station ({$a})",
+                'constituency' => "Constituency Tally ({$b})",
             ],
         };
     }
@@ -476,9 +484,7 @@ class VoteTallyResource extends Resource
 
         $uploadField = null;
         if (DbSchema::hasColumn('vote_tallies', 'form_photo_path')) {
-            $uploadLabel = $seat === 'governor'
-                ? 'Upload Statutory Form 38A (Photo / Scan)'
-                : fn (Get $get) => 'Upload Signed ' . static::formCodeForSeatAndLevel($seat, (string) ($get('tally_level') ?? $defaultLevel)) . ' (Photo / Scan)';
+            $uploadLabel = fn (Get $get) => 'Upload Signed ' . static::formCodeForSeatAndLevel($seat, (string) ($get('tally_level') ?? $defaultLevel)) . ' (Photo / Scan)';
 
             $uploadField = FileUpload::make('form_photo_path')
                 ->label($uploadLabel)
@@ -754,7 +760,7 @@ class VoteTallyResource extends Resource
 
         if (DbSchema::hasColumn('vote_tallies', 'form_photo_path')) {
             $columns[] = Tables\Columns\TextColumn::make('form_photo_path')
-                ->label('Form 34A / 38A File')
+                ->label('Statutory Form File')
                 ->formatStateUsing(fn (?string $state) => filled($state) ? basename($state) : '—')
                 ->url(fn (?string $state, Model $record) => filled($state) ? route('tally-forms.show', $record->getKey()) : null, shouldOpenInNewTab: true);
         }

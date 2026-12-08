@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources;
 
+use App\Support\WardPicker;
 use App\Filament\Resources\CitizenViewResource\Pages;
 use App\Models\CitizenView;
 use App\Models\Sector;
@@ -84,9 +85,11 @@ class CitizenViewResource extends Resource
             Section::make('Location & Topic')
                 ->columns(2)
                 ->schema([
+                    WardPicker::constituencyField($defaultWardId, $isCampaigner && filled($defaultWardId)),
                     Select::make('ward_id')
                         ->label('Ward')
-                        ->options(Ward::orderBy('sort_order')->pluck('name', 'id'))
+                        ->options(fn (Get $get) => WardPicker::wardOptionsFor($get))
+                        ->searchable()
                         ->default($defaultWardId)
                         ->disabled($isCampaigner && filled($defaultWardId))
                         ->dehydrated()
@@ -148,7 +151,11 @@ class CitizenViewResource extends Resource
                         ])
                         ->default('new')
                         ->required(),
-                    TextInput::make('ai_suggested_cluster')->label('AI Cluster')->disabled(),
+                    TextInput::make('ai_suggested_cluster')
+                        ->label('Topic tag (optional)')
+                        ->helperText('A short label such as "Coffee payments" or "Road repairs", so similar views can be grouped. Also used as the topic in AI speech briefs when the citizen gave no topic.')
+                        ->maxLength(120)
+                        ->placeholder('e.g. Coffee payments'),
                     Textarea::make('internal_notes')->columnSpanFull()->rows(3),
                 ]),
         ]);
@@ -166,6 +173,11 @@ class CitizenViewResource extends Resource
                 Tables\Columns\TextColumn::make('sector.title_en')
                     ->label('Topic')
                     ->default(fn (CitizenView $record): ?string => $record->raw_custom_topic),
+                Tables\Columns\TextColumn::make('ai_suggested_cluster')
+                    ->label('Tag')
+                    ->placeholder('—')
+                    ->searchable()
+                    ->toggleable(),
                 Tables\Columns\TextColumn::make('sentiment')->badge(),
                 Tables\Columns\TextColumn::make('message')->limit(60)->searchable(),
                 Tables\Columns\TextColumn::make('status')->badge()->sortable(),

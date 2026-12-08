@@ -42,6 +42,12 @@ class VotesReport extends Page
         return VoteAccess::canManage($user);
     }
 
+    /** Every aspirant with their votes for the live bars (same filters as the rest of the report). */
+    public function getAspirantBars(): array
+    {
+        return \App\Support\AspirantStandings::fromTallies($this->buildFilteredTalliesQuery()->get());
+    }
+
     public function getSeatContext(): array
     {
         if (! class_exists(CampaignSetting::class) || ! Schema::hasTable('campaign_settings')) {

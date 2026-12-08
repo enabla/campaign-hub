@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources;
 
+use App\Support\WardPicker;
 use App\Filament\Resources\PostResource\Pages;
 use App\Models\Post;
 use App\Models\Sector;
@@ -168,9 +169,11 @@ class PostResource extends Resource
                             ->searchable(),
                         DateTimePicker::make('published_at')
                             ->label('Publish At (Leave blank for draft)'),
+                        WardPicker::constituencyField(),
                         Select::make('ward_id')
                             ->label('Ward')
-                            ->options(Ward::orderBy('sort_order')->pluck('name', 'id'))
+                            ->options(fn (Get $get) => WardPicker::wardOptionsFor($get))
+                            ->searchable()
                             ->live()
                             ->afterStateUpdated(fn (Set $set) => $set('village_id', null)),
                         Select::make('village_id')

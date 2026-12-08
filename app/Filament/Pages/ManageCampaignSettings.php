@@ -9,6 +9,7 @@ use App\Models\User;
 use App\Models\Ward;
 use BackedEnum;
 use Filament\Forms\Components\ColorPicker;
+use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Placeholder;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
@@ -179,6 +180,25 @@ class ManageCampaignSettings extends Page implements HasForms
                         TextInput::make('slogan_sw')
                             ->label('Slogan (SW)')
                             ->columnSpanFull(),
+                    ]),
+
+                Section::make('Candidate Portrait (home page hero)')
+                    ->description('Shown beside the headline on the home page. Replace it any time. For the best look use a clear, well-lit photo (a cut-out with a plain background looks best), portrait orientation, at least 800 px wide. Large photos are shrunk automatically. Hero background photos are managed under Web Content Management > Hero Slides.')
+                    ->schema([
+                        FileUpload::make('candidate_portrait')
+                            ->label('Portrait photo')
+                            ->disk('campaign_uploads')
+                            ->directory('portraits')
+                            ->visibility('public')
+                            ->image()
+                            ->acceptedFileTypes(['image/jpeg', 'image/png', 'image/webp'])
+                            ->imageEditor()
+                            ->imageResizeMode('contain')
+                            ->imageResizeTargetWidth('1000')
+                            ->imageResizeTargetHeight('1300')
+                            ->imageResizeUpscale(false)
+                            ->maxSize(8192)
+                            ->deletable(),
                     ]),
 
                 Section::make('Brand Colors & Secretariat Contact')

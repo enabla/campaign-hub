@@ -56,6 +56,7 @@ class CampaignSetting extends Model
         'privacy_notice_en',
         'privacy_notice_sw',
         'allow_pa_register_team',
+        'candidate_portrait',
     ];
 
     protected function casts(): array
@@ -63,6 +64,13 @@ class CampaignSetting extends Model
         return [
             'allow_pa_register_team' => 'boolean',
         ];
+    }
+
+    public function portraitUrl(): ?string
+    {
+        return filled($this->candidate_portrait)
+            ? asset('uploads/' . ltrim((string) $this->candidate_portrait, '/'))
+            : null;
     }
 
     protected $attributes = [

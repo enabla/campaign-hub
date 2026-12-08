@@ -30,7 +30,13 @@ class AdminPanelProvider extends PanelProvider
             ->id('admin')
             ->path('admin')
             ->login()
+            ->passwordReset()
+            ->maxContentWidth(\App\Support\FormLayout::MAX_WIDTH)
             ->databaseNotifications()
+            ->renderHook(
+                \Filament\View\PanelsRenderHook::USER_MENU_BEFORE,
+                fn (): \Illuminate\Contracts\View\View => view('filament.hooks.assignments-bell'),
+            )
             ->viteTheme('resources/css/filament/admin/theme.css')
             ->brandName(function (): string {
                 $user = Filament::auth()->user();

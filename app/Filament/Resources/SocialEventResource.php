@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources;
 
+use App\Support\WardPicker;
 use App\Filament\Resources\SocialEventResource\Pages;
 use App\Models\SocialEvent;
 use App\Models\User;
@@ -65,9 +66,10 @@ class SocialEventResource extends Resource
             Section::make('Event & Location Details')
                 ->columns(2)
                 ->schema([
+                    WardPicker::constituencyField($defaultWardId, $isCampaigner && filled($defaultWardId)),
                     Select::make('ward_id')
                         ->label('Ward')
-                        ->relationship('ward', 'name')
+                        ->options(fn (Get $get) => WardPicker::wardOptionsFor($get))
                         ->default($defaultWardId)
                         ->disabled($isCampaigner && filled($defaultWardId))
                         ->dehydrated()

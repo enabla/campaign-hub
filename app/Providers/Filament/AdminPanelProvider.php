@@ -29,6 +29,7 @@ class AdminPanelProvider extends PanelProvider
             ->default()
             ->id('admin')
             ->path('admin')
+            ->favicon(asset('logo.ico.jpeg'))
             ->login()
             ->passwordReset()
             ->maxContentWidth(\App\Support\FormLayout::MAX_WIDTH)

@@ -5,10 +5,10 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>@yield('title', $settings->candidate_name)</title>
-    <link rel="icon" href="{{ asset('logo.ico') }}" sizes="32x32">
-    <link rel="icon" type="image/png" sizes="32x32" href="{{ asset('favicon-32x32.png') }}">
-    <link rel="icon" type="image/png" sizes="16x16" href="{{ asset('favicon-16x16.png') }}">
-    <link rel="apple-touch-icon" sizes="180x180" href="{{ asset('apple-touch-icon.png') }}">
+    {{-- Tab icon: the campaign logo in public/logo.ico.jpeg (replace that file to change it). --}}
+    <link rel="icon" type="image/jpeg" href="{{ asset('logo.ico.jpeg') }}">
+    <link rel="shortcut icon" type="image/jpeg" href="{{ asset('logo.ico.jpeg') }}">
+    <link rel="apple-touch-icon" href="{{ asset('logo.ico.jpeg') }}">
     @vite(['resources/css/app.css', 'resources/js/app.js'])
     @livewireStyles
     @php

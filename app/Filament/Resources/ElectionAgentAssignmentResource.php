@@ -286,26 +286,31 @@ class ElectionAgentAssignmentResource extends Resource
                         ->searchable()
                         ->visible(fn (Get $get): bool => $get('agent_level') === 'polling_station'),
 
-                    Select::make('station_pick')
-                        ->label('Polling station / stream')
-                        ->helperText('Each stream has its own IEBC code and Form. Pick the one this agent will cover; name and code fill in.')
-                        ->options(fn (Get $get) => \App\Support\StationCodes::optionsForWard($get('ward_id')))
+                    // Dropdown of the ward's polling stations / streams (each has its own IEBC code and Form).
+                    Select::make('polling_station_name')
+                        ->label('Polling Station / Stream')
+                        ->helperText(fn (Get $get): string => blank($get('ward_id'))
+                            ? 'Choose the ward first, then pick the station or stream.'
+                            : 'Pick the stream this agent will cover. The IEBC code fills in.')
+                        ->options(fn (Get $get) => \App\Support\StationCodes::namesForWard($get('ward_id')))
+                        ->getOptionLabelUsing(fn ($value): ?string => filled($value) ? (string) $value : null)
                         ->searchable()
                         ->live()
-                        ->dehydrated(false)
-                        ->afterStateUpdated(function (Set $set, ?string $state): void {
-                            $d = \App\Support\StationCodes::details($state);
-                            if ($d) {
-                                $set('polling_station_name', $d['name']);
-                                $set('polling_station_code', $d['code']);
-                            }
+                        ->disabled(fn (Get $get): bool => blank($get('ward_id')))
+                        ->afterStateUpdated(function (Set $set, Get $get, ?string $state): void {
+                            $set('polling_station_code', filled($state) ? \App\Support\StationCodes::official($get('ward_id'), $state) : null);
                         })
-                        ->visible(fn (Get $get): bool => $get('agent_level') === 'polling_station'),
+                        ->visible(fn (Get $get): bool => $get('agent_level') === 'polling_station'
+                            && (blank($get('ward_id')) || \App\Support\StationCodes::namesForWard($get('ward_id')) !== []))
+                        ->required(fn (Get $get): bool => $get('agent_level') === 'polling_station'),
 
+                    // Fallback only when the chosen ward has no stations on file yet.
                     TextInput::make('polling_station_name')
                         ->label('Polling Station / Stream Name')
+                        ->helperText('No stations are on file for this ward yet, so type the name.')
                         ->default(fn () => request()->string('polling_station_name')->toString() ?: null)
-                        ->visible(fn (Get $get): bool => $get('agent_level') === 'polling_station')
+                        ->visible(fn (Get $get): bool => $get('agent_level') === 'polling_station'
+                            && filled($get('ward_id')) && \App\Support\StationCodes::namesForWard($get('ward_id')) === [])
                         ->required(fn (Get $get): bool => $get('agent_level') === 'polling_station')
                         ->maxLength(255),
 

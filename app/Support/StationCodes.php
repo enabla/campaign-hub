@@ -84,4 +84,23 @@ class StationCodes
 
         return $s ? ['name' => (string) $s->name, 'code' => filled($s->iebc_code) ? (string) $s->iebc_code : null] : null;
     }
+
+    /**
+     * Stream names in a ward, keyed by name, for a dropdown whose saved value is the station name.
+     *
+     * @return array<string, string> name => "Name (code)"
+     */
+    public static function namesForWard(mixed $wardId): array
+    {
+        if (! filled($wardId) || ! Schema::hasTable('polling_stations')) {
+            return [];
+        }
+
+        return PollingStation::query()
+            ->where('ward_id', (int) $wardId)
+            ->orderBy('name')
+            ->get(['name', 'iebc_code'])
+            ->mapWithKeys(fn (PollingStation $s) => [$s->name => $s->name.(filled($s->iebc_code) ? ' ('.$s->iebc_code.')' : '')])
+            ->all();
+    }
 }

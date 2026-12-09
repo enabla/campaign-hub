@@ -199,6 +199,7 @@
     </footer>
 
     @livewireScripts
+    @include('partials.whatsapp-float')
 </body>
 
 </html>
